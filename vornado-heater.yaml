@@ -1,8 +1,11 @@
 esphome:
   name: vornado-heater
   friendly_name: Vornado Space Heater Control
-  platform: ESP32
+
+esp32:
   board: esp32dev
+  framework:
+    type: arduino
 
 # Enable logging
 logger:
