@@ -44,23 +44,69 @@ DHT22:
 (Optional: 10kΩ pull-up resistor between VCC and DATA)
 ```
 
-## Step 1: Capture IR Codes from Your Vornado Remote
+## Getting Started
 
-This is the most important step! You need to capture the IR codes that your Vornado remote sends.
+Before capturing IR codes, you need to set up your development environment and prepare your ESP32.
 
-### Method 1: Using ESPHome (Recommended)
+### Prerequisites
 
-1. **Flash the initial configuration** to your ESP32:
+1. **Install ESPHome** (if not already installed):
+   ```bash
+   pip install esphome
+   ```
+
+2. **Set up your secrets file**:
+   ```bash
+   cp secrets.yaml secrets.yaml
+   ```
+
+   Edit `secrets.yaml` with your WiFi credentials:
+   ```yaml
+   wifi_ssid: "YourActualSSID"
+   wifi_password: "YourActualPassword"
+   ota_password: "ChooseAPassword"
+   ap_password: "ChooseAPassword"
+   ```
+
+3. **Wire up your IR receiver** (for capturing codes):
+   - Connect the IR receiver module to your ESP32 as shown in the wiring diagram above
+   - You can add the IR transmitter and temperature sensor later
+   - For now, just the receiver is enough to get started
+
+4. **Connect your ESP32 to your computer**:
+   - Use a USB cable to connect your ESP32 to your computer
+   - The ESP32 should power on (you may see an LED light up)
+   - Your computer should detect it as a serial device
+
+### First Flash
+
+Now you'll flash the ESPHome configuration to your ESP32 for the first time:
+
+1. **Compile and upload** (this will take a few minutes the first time):
    ```bash
    esphome run vornado-heater.yaml
    ```
 
-2. **Open the logs** to see IR codes:
+2. **Select the USB port** when prompted (usually something like `/dev/ttyUSB0` on Linux or `COM3` on Windows)
+
+3. **Wait for the upload to complete** - you'll see progress messages as it compiles and uploads
+
+4. Once complete, your ESP32 should connect to your WiFi network
+
+## Step 1: Capture IR Codes from Your Vornado Remote
+
+This is the most important step! You need to capture the IR codes that your Vornado remote sends.
+
+### Using ESPHome to Capture Codes
+
+1. **Open the logs** to see IR codes being received:
    ```bash
    esphome logs vornado-heater.yaml
    ```
 
-3. **Point your Vornado remote at the IR receiver** and press each button you want to capture:
+   You can now view logs over WiFi - no USB cable needed (but USB still works too)
+
+2. **Point your Vornado remote at the IR receiver** and press each button you want to capture:
    - Power button
    - Temperature Up
    - Temperature Down
@@ -68,13 +114,13 @@ This is the most important step! You need to capture the IR codes that your Vorn
    - Mode buttons (heat/fan)
    - Any other buttons you want to use
 
-4. **Copy the IR codes** from the logs. You'll see output like:
+3. **Copy the IR codes** from the logs. You'll see output like:
    ```
    [12:34:56][D][remote.raw:041]: Received Raw:
    [12:34:56][D][remote.raw:183]:   Code: [4500, -4500, 550, -1650, 550, -550, ...]
    ```
 
-5. **Save each code** - label them by button name (power, temp_up, temp_down, etc.)
+4. **Save each code** - label them by button name (power, temp_up, temp_down, etc.)
 
 ### Method 2: Using Arduino IRremote Library
 
@@ -127,41 +173,24 @@ sensor:
     pin: GPIO5  # Change to your DHT sensor pin
 ```
 
-## Step 4: Set Up Secrets
+## Step 4: Complete Your Hardware Setup
 
-1. Copy `secrets.yaml.example` to `secrets.yaml`:
-   ```bash
-   cp secrets.yaml secrets.yaml
-   ```
+Once you have the IR codes, you can finish wiring your hardware:
 
-2. Edit `secrets.yaml` with your WiFi credentials:
-   ```yaml
-   wifi_ssid: "YourActualSSID"
-   wifi_password: "YourActualPassword"
-   ota_password: "ChooseAPassword"
-   ap_password: "ChooseAPassword"
-   ```
+1. **Wire the IR transmitter** following the wiring diagram above
+2. **Wire the temperature sensor** (DHT22 or BME280)
+3. **Double-check all connections** before powering on
 
-3. ESPHome will generate the `api_encryption_key` automatically on first run
+## Step 5: Update and Reflash
 
-## Step 5: Flash Your ESP32
+After updating your configuration with IR codes and verifying your wiring:
 
-1. **Install ESPHome** (if not already installed):
-   ```bash
-   pip install esphome
-   ```
-
-2. **Connect your ESP32** via USB
-
-3. **Compile and upload**:
+1. **Flash the updated configuration**:
    ```bash
    esphome run vornado-heater.yaml
    ```
 
-4. **Monitor the logs**:
-   ```bash
-   esphome logs vornado-heater.yaml
-   ```
+2. If already connected to WiFi, you can update wirelessly (OTA - Over The Air)
 
 ## Step 6: Add to Home Assistant
 
