@@ -3,9 +3,9 @@ esphome:
   friendly_name: Vornado Space Heater Control
 
 esp32:
-  board: esp32dev
+  board: esp32-s3-devkitc-1
   framework:
-    type: arduino
+    type: esp-idf
 
 # Enable logging
 logger:
@@ -32,7 +32,7 @@ captive_portal:
 
 # IR Receiver (for capturing codes from your remote)
 remote_receiver:
-  pin: GPIO14  # Change to your actual pin
+  pin: GPIO5  # ESP32-S3 compatible pin for IR receiver
   dump: all    # This will dump all received IR codes to the log
   tolerance: 55%
 
