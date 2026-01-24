@@ -57,16 +57,24 @@ Before capturing IR codes, you need to set up your development environment and p
 
 2. **Set up your secrets file**:
    ```bash
-   cp secrets.yaml secrets.yaml
+   cp secrets.yaml.example secrets.yaml
    ```
 
-   Edit `secrets.yaml` with your WiFi credentials:
+   Edit `secrets.yaml` with your WiFi credentials and generate an API encryption key:
    ```yaml
    wifi_ssid: "YourActualSSID"
    wifi_password: "YourActualPassword"
+   api_encryption_key: "GENERATE_WITH_COMMAND_BELOW"
    ota_password: "ChooseAPassword"
    ap_password: "ChooseAPassword"
    ```
+
+   Generate a secure API encryption key:
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   Copy the output and paste it as the value for `api_encryption_key` in your `secrets.yaml` file.
 
 3. **Wire up your IR receiver** (for capturing codes):
    - Connect the IR receiver module to your ESP32 as shown in the wiring diagram above

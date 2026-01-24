@@ -65,10 +65,22 @@ Follow these steps to get your Vornado heater control up and running quickly.
    - Configure your sensor type (DHT22/DHT11/BME280)
 
 2. **Set up secrets.yaml**:
+   ```bash
+   cp secrets.yaml.example secrets.yaml
+   ```
+
+   Generate an API encryption key:
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   Edit secrets.yaml with your values:
    ```yaml
    wifi_ssid: "YourWiFi"
    wifi_password: "YourPassword"
+   api_encryption_key: "PASTE_GENERATED_KEY_HERE"
    ota_password: "YourOTAPassword"
+   ap_password: "YourAPPassword"
    ```
 
 3. **Re-flash**:
