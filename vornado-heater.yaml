@@ -47,7 +47,7 @@ remote_transmitter:
 # DHT22/DHT11 sensor
 sensor:
   - platform: dht
-    pin: GPIO5  # Change to your actual pin
+    pin: GPIO16  # Safe GPIO pin (not a strapping pin)
     temperature:
       name: "Room Temperature"
       id: room_temp
@@ -76,27 +76,34 @@ sensor:
 #   update_interval: 30s
 
 # Buttons to control the heater manually
-button:
-  - platform: template
-    name: "Heater Power"
-    id: heater_power_button
-    on_press:
-      - remote_transmitter.transmit_raw:
-          code: []  # Add your captured power button code here
+# IMPORTANT: These buttons are commented out until you capture IR codes from your remote.
+# To capture codes:
+# 1. Upload this configuration to your ESP32
+# 2. Press buttons on your remote while watching the ESPHome logs
+# 3. Copy the captured raw codes and uncomment the buttons below
+# 4. Replace the empty code arrays with your captured codes
 
-  - platform: template
-    name: "Heater Temp Up"
-    id: heater_temp_up_button
-    on_press:
-      - remote_transmitter.transmit_raw:
-          code: []  # Add your captured temp up code here
-
-  - platform: template
-    name: "Heater Temp Down"
-    id: heater_temp_down_button
-    on_press:
-      - remote_transmitter.transmit_raw:
-          code: []  # Add your captured temp down code here
+# button:
+#   - platform: template
+#     name: "Heater Power"
+#     id: heater_power_button
+#     on_press:
+#       - remote_transmitter.transmit_raw:
+#           code: []  # Add your captured power button code here
+#
+#   - platform: template
+#     name: "Heater Temp Up"
+#     id: heater_temp_up_button
+#     on_press:
+#       - remote_transmitter.transmit_raw:
+#           code: []  # Add your captured temp up code here
+#
+#   - platform: template
+#     name: "Heater Temp Down"
+#     id: heater_temp_down_button
+#     on_press:
+#       - remote_transmitter.transmit_raw:
+#           code: []  # Add your captured temp down code here
 
 # Binary sensor to track heater state
 binary_sensor:
