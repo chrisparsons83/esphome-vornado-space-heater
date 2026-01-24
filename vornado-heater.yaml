@@ -1,0 +1,179 @@
+esphome:
+  name: vornado-heater
+  friendly_name: Vornado Space Heater Control
+  platform: ESP32
+  board: esp32dev
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Vornado-Heater Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+# IR Receiver (for capturing codes from your remote)
+remote_receiver:
+  pin: GPIO14  # Change to your actual pin
+  dump: all    # This will dump all received IR codes to the log
+  tolerance: 55%
+
+# IR Transmitter (for sending commands to the heater)
+remote_transmitter:
+  pin: GPIO4   # Change to your actual pin
+  carrier_duty_percent: 50%
+
+# Temperature and Humidity Sensor
+# Common sensors - uncomment the one you're using:
+
+# DHT22/DHT11 sensor
+sensor:
+  - platform: dht
+    pin: GPIO5  # Change to your actual pin
+    temperature:
+      name: "Room Temperature"
+      id: room_temp
+      on_value:
+        then:
+          - lambda: |-
+              // Auto-control logic will go here
+              ESP_LOGD("main", "Temperature: %.1f°C", id(room_temp).state);
+    humidity:
+      name: "Room Humidity"
+      id: room_humidity
+    update_interval: 30s
+    model: DHT22  # Change to DHT11 if using DHT11
+
+# Uncomment if using BME280 instead:
+# - platform: bme280
+#   temperature:
+#     name: "Room Temperature"
+#     id: room_temp
+#   humidity:
+#     name: "Room Humidity"
+#     id: room_humidity
+#   pressure:
+#     name: "Room Pressure"
+#   address: 0x76
+#   update_interval: 30s
+
+# Buttons to control the heater manually
+button:
+  - platform: template
+    name: "Heater Power"
+    id: heater_power_button
+    on_press:
+      - remote_transmitter.transmit_raw:
+          code: []  # Add your captured power button code here
+
+  - platform: template
+    name: "Heater Temp Up"
+    id: heater_temp_up_button
+    on_press:
+      - remote_transmitter.transmit_raw:
+          code: []  # Add your captured temp up code here
+
+  - platform: template
+    name: "Heater Temp Down"
+    id: heater_temp_down_button
+    on_press:
+      - remote_transmitter.transmit_raw:
+          code: []  # Add your captured temp down code here
+
+# Binary sensor to track heater state
+binary_sensor:
+  - platform: template
+    name: "Heater Running"
+    id: heater_running
+    device_class: heat
+
+# Switch to enable/disable automatic control
+switch:
+  - platform: template
+    name: "Auto Heater Control"
+    id: auto_heater_control
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# Temperature thresholds
+number:
+  - platform: template
+    name: "Target Temperature"
+    id: target_temperature
+    min_value: 15
+    max_value: 30
+    step: 0.5
+    initial_value: 20
+    optimistic: true
+    restore_value: true
+    unit_of_measurement: "°C"
+    mode: slider
+
+  - platform: template
+    name: "Temperature Hysteresis"
+    id: temp_hysteresis
+    min_value: 0.5
+    max_value: 3
+    step: 0.5
+    initial_value: 1
+    optimistic: true
+    restore_value: true
+    unit_of_measurement: "°C"
+    mode: slider
+
+# Time-based control
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+# Automation intervals
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          // Auto-control logic
+          if (!id(auto_heater_control).state) {
+            return;  // Auto control is disabled
+          }
+
+          auto current_temp = id(room_temp).state;
+          auto target = id(target_temperature).state;
+          auto hysteresis = id(temp_hysteresis).state;
+
+          // Only run during morning hours (6 AM to 9 AM)
+          auto time = id(homeassistant_time).now();
+          if (!time.is_valid() || time.hour < 6 || time.hour >= 9) {
+            ESP_LOGD("auto_control", "Outside morning hours, skipping");
+            return;
+          }
+
+          // Turn on if temperature is below target - hysteresis
+          if (current_temp < (target - hysteresis) && !id(heater_running).state) {
+            ESP_LOGI("auto_control", "Temperature %.1f°C below target, turning heater ON", current_temp);
+            // Send power on command
+            // id(heater_power_button).press();
+            // id(heater_running).publish_state(true);
+          }
+
+          // Turn off if temperature is above target
+          if (current_temp >= target && id(heater_running).state) {
+            ESP_LOGI("auto_control", "Temperature %.1f°C reached target, turning heater OFF", current_temp);
+            // Send power off command
+            // id(heater_power_button).press();
+            // id(heater_running).publish_state(false);
+          }
