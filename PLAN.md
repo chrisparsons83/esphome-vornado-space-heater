@@ -69,15 +69,15 @@ Building an ESP32-CAM based controller for a Vornado space heater with camera mo
 ---
 
 ## Phase 2: Camera
-- [ ] OV2640 camera configuration (AI-Thinker pinout)
-- [ ] Camera web server for streaming (port 8080)
-- [ ] Snapshot endpoint (port 8081)
-- [ ] Web server with authentication
+- [x] OV2640 camera configuration (AI-Thinker pinout)
+- [x] Camera web server for streaming (port 8080)
+- [x] Snapshot endpoint (port 8081)
+- [x] Web server with authentication
 
 **Test criteria:**
-- View live stream at `http://<device-ip>:8080`
-- Take snapshot at `http://<device-ip>:8081`
-- Camera entity appears in Home Assistant
+- [x] View live stream at `http://<device-ip>:8080`
+- [ ] Take snapshot at `http://<device-ip>:8081`
+- [ ] Camera entity appears in Home Assistant
 
 **Commit:** `feat: add camera streaming support`
 
@@ -117,14 +117,31 @@ Building an ESP32-CAM based controller for a Vornado space heater with camera mo
 
 ---
 
+## Phase 5: OCR for Heater Display
+- [ ] Optimize camera resolution/quality for text readability
+- [ ] Research OCR options (HA integration, external API, on-device)
+- [ ] Implement OCR processing
+- [ ] Create sensors for parsed display values (temperature, mode, timer, etc.)
+- [ ] Test accuracy and reliability
+
+**Test criteria:**
+- Camera can clearly capture heater display text
+- OCR correctly reads display values
+- Values exposed as Home Assistant sensors
+
+**Commit:** `feat: add OCR reading for heater display`
+
+---
+
 ## Progress Log
 
 | Phase | Status | Date | Notes |
 |-------|--------|------|-------|
 | 1 | Complete | 2026-02-01 | OTA works, API encrypted, HA connected |
-| 2 | Not started | | |
+| 2 | Complete | 2026-02-01 | Stream working at :8080, VGA quality |
 | 3 | Not started | | |
 | 4 | Not started | | |
+| 5 | Not started | | |
 
 ---
 

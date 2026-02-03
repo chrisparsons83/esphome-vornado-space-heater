@@ -2,6 +2,7 @@
 # ESP32-CAM Heater Controller
 # =============================================================================
 # Phase 1: Basic Connectivity
+# Phase 2: Camera
 # =============================================================================
 
 esphome:
@@ -57,3 +58,46 @@ status_led:
   pin:
     number: GPIO33
     inverted: true
+
+# -----------------------------------------------------------------------------
+# Web Server (for camera streaming controls)
+# -----------------------------------------------------------------------------
+web_server:
+  port: 80
+  auth:
+    username: !secret web_username
+    password: !secret web_password
+  local: true
+
+# -----------------------------------------------------------------------------
+# OV2640 Camera (AI-Thinker ESP32-CAM pinout)
+# -----------------------------------------------------------------------------
+esp32_camera:
+  name: "Heater Camera"
+
+  # Data pins (D0-D7)
+  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
+  vsync_pin: GPIO25
+  href_pin: GPIO23
+  pixel_clock_pin: GPIO22
+
+  # Control pins
+  external_clock:
+    pin: GPIO0
+    frequency: 20MHz
+  i2c_pins:
+    sda: GPIO26
+    scl: GPIO27
+  power_down_pin: GPIO32
+
+  # Image settings (optimized for OCR quality)
+  resolution: VGA
+  jpeg_quality: 10
+  max_framerate: 5fps
+
+# Camera streaming server
+esp32_camera_web_server:
+  - port: 8080
+    mode: stream
+  - port: 8081
+    mode: snapshot
