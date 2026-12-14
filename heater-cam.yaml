@@ -1,19 +1,36 @@
 # =============================================================================
-# ESP32-CAM Heater Controller
+# Shed Heater Controller
 # =============================================================================
-# Phase 1: Basic Connectivity
-# Phase 2: Camera
-# Phase 3: IR Heater Controls
+# Board: ESP32-S3 CAM (Freenove-style), N8R8, OV3660 camera, USB-C
+#
+# Pins:  camera  XCLK 15, SDA 4, SCL 5, D0-D7 11 9 8 10 12 18 17 16,
+#                VSYNC 6, HREF 7, PCLK 13
+#        IR      14   (EK8477 transmitter module DAT, VCC to 5V)
+#        DHT22   21
+#        RGB LED 48   (WS2812, held off)
+#
+# Avoid: 33-37 (octal PSRAM), 19/20 (USB), 43/44 (UART), 38-40 (SD),
+#        0/3/45/46 (strapping)
 # =============================================================================
 
 esphome:
   name: heater-cam
   friendly_name: Heater Cam
+  # OV3660 support, plus a security fix
+  min_version: 2026.11.3
 
+# 8 MB quad flash + 8 MB octal PSRAM, i.e. the qio_opi memory type
 esp32:
-  board: esp32cam
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 8MB
+  flash_mode: qio
   framework:
     type: arduino
+
+psram:
+  mode: octal
+  speed: 80MHz
 
 # -----------------------------------------------------------------------------
 # Logging
@@ -21,6 +38,8 @@ esp32:
 logger:
   level: DEBUG
   baud_rate: 115200
+  # The USB-C port goes through a CH343 bridge to UART0, not the S3's native USB
+  hardware_uart: UART0
 
 # -----------------------------------------------------------------------------
 # Home Assistant API (encrypted)
@@ -53,12 +72,19 @@ wifi:
 captive_portal:
 
 # -----------------------------------------------------------------------------
-# Status LED (GPIO 33 - onboard red LED)
+# Onboard WS2812 RGB LED (GPIO48), held off so it can't light up the Display
 # -----------------------------------------------------------------------------
-status_led:
-  pin:
-    number: GPIO33
-    inverted: true
+light:
+  - platform: esp32_rmt_led_strip
+    id: onboard_rgb_led
+    internal: true
+    pin: GPIO48
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    # One LED needs one memory block; the default would leave none for IR
+    rmt_symbols: 48
+    restore_mode: ALWAYS_OFF
 
 # -----------------------------------------------------------------------------
 # Web Server (for camera streaming controls)
@@ -71,27 +97,32 @@ web_server:
   local: true
 
 # -----------------------------------------------------------------------------
-# OV2640 Camera (AI-Thinker ESP32-CAM pinout)
+# Camera control bus (SCCB)
+# -----------------------------------------------------------------------------
+i2c:
+  - id: camera_i2c
+    sda: GPIO4
+    scl: GPIO5
+
+# -----------------------------------------------------------------------------
+# OV3660 Camera (ESP32-S3 CAM pinout, same as Freenove's ESP32S3_EYE)
 # -----------------------------------------------------------------------------
 esp32_camera:
   name: "Heater Camera"
 
   # Data pins (D0-D7)
-  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
-  vsync_pin: GPIO25
-  href_pin: GPIO23
-  pixel_clock_pin: GPIO22
+  data_pins: [GPIO11, GPIO9, GPIO8, GPIO10, GPIO12, GPIO18, GPIO17, GPIO16]
+  vsync_pin: GPIO6
+  href_pin: GPIO7
+  pixel_clock_pin: GPIO13
 
-  # Control pins
+  # Control pins (this board has no power-down or reset pin)
   external_clock:
-    pin: GPIO0
+    pin: GPIO15
     frequency: 20MHz
-  i2c_pins:
-    sda: GPIO26
-    scl: GPIO27
-  power_down_pin: GPIO32
+  i2c_id: camera_i2c
 
-  # Image settings (optimized for OCR quality)
+  # Image settings (optimized for reading the Display)
   resolution: VGA
   jpeg_quality: 10
   max_framerate: 5fps
@@ -106,56 +137,82 @@ esp32_camera_web_server:
 # -----------------------------------------------------------------------------
 # IR Transmitter (GPIO 14)
 # -----------------------------------------------------------------------------
-# Direct GPIO connection to IR LED (no amplification needed for close range)
-# Connect IR LED with 100-330Ω resistor between GPIO14 and LED anode
+# GPIO14 drives the DAT pin of the EK8477 transmitter module (VCC to 5V)
 remote_transmitter:
   pin: GPIO14
   carrier_duty_percent: 50%
+  non_blocking: true
 
 # -----------------------------------------------------------------------------
-# Heater Control Buttons (Pronto IR codes from Vornado remote)
+# DHT22 on the Heater body
+# -----------------------------------------------------------------------------
+sensor:
+  - platform: dht
+    pin: GPIO21
+    model: DHT22
+    temperature:
+      name: "Shed Sensor Temperature"
+    humidity:
+      name: "Shed Humidity"
+    update_interval: 60s
+
+# -----------------------------------------------------------------------------
+# Raw IR buttons (Pronto codes captured from the Vornado remote)
+# For testing IR only, so they are diagnostic and disabled by default in HA
 # -----------------------------------------------------------------------------
 button:
-  # Power - toggles heater on/off
+  # Power - toggles the Heater on/off
   - platform: template
-    name: "Heater Power"
+    name: "Power"
     icon: "mdi:power"
+    entity_category: diagnostic
+    disabled_by_default: true
     on_press:
       - logger.log: "Sending IR: Power"
       - remote_transmitter.transmit_pronto:
           data: "0000 006D 0060 0000 0032 000F 0032 000F 0011 0030 0032 000F 0032 000F 0032 000F 0011 0030 0011 0030 0011 0030 0032 000F 0032 000F 0011 0135 0032 000F 0032 000F 0011 0030 0032 000F 0032 000F 0032 000F 0011 0030 0011 0030 0011 0030 0032 000F 0032 000F 0011 0135 0032 000F 0032 000F 0011 0030 0031 000F 0032 000F 0033 000E 0011 0030 0011 0030 0010 0030 0031 000F 0033 000E 0011 0135 0032 000F 0032 000F 0011 0030 0032 000F 0032 000F 0032 000F 0011 0030 0011 0030 0011 0030 0032 000F 0032 000F 0011 0135 0032 000F 0032 000F 0011 0030 0031 000F 0031 000F 0031 000F 0011 0031 0010 0031 0010 0031 0030 0010 0030 0011 0010 0137 0030 0011 0030 0011 0010 0031 0030 0011 0030 0011 0030 0011 0010 0031 0010 0032 000F 0032 002F 0011 0030 0011 0010 0137 002F 0011 0030 0011 0010 0032 002F 0012 002F 0012 002F 0012 000F 0032 000F 0032 000E 0033 002E 0013 002E 0013 000E 0139 002D 0014 002D 0014 000D 0034 002D 0013 002E 0013 002E 0013 000E 0034 000D 0034 000D 0034 002D 0013 002E 0014 000D 0181"
 
-  # Temperature Up
+  # + raises the Set Temperature (or the Heater Timer while it is being set)
   - platform: template
-    name: "Heater Temp Up"
+    name: "+"
     icon: "mdi:thermometer-plus"
+    entity_category: diagnostic
+    disabled_by_default: true
     on_press:
-      - logger.log: "Sending IR: Temp Up"
+      - logger.log: "Sending IR: +"
       - remote_transmitter.transmit_pronto:
           data: "0000 006D 0048 0000 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0013 002E 0033 000E 0012 002F 0013 002E 0013 0134 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0011 0030 0013 002E 0013 002E 0033 000E 0012 002F 0013 002E 0013 0134 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0012 002E 0033 000E 0012 002F 0013 002E 0013 0134 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0013 002E 0013 002E 0033 000E 0012 0030 0012 002F 0012 0134 0033 0006 0039 000F 0012 002F 0033 000E 0032 000F 0011 002F 0011 002F 0012 002F 0032 000F 0012 002F 0012 002E 0012 0134 0033 000E 0033 000E 0012 002F 0032 000F 0032 000F 0011 0030 0011 0030 0011 0030 0032 000F 0011 0030 0011 0030 0011 0181"
 
-  # Temperature Down
+  # − lowers the Set Temperature (or the Heater Timer while it is being set)
   - platform: template
-    name: "Heater Temp Down"
+    # ASCII hyphen: ESPHome treats U+2212 and "+" as the same ID
+    name: "-"
     icon: "mdi:thermometer-minus"
+    entity_category: diagnostic
+    disabled_by_default: true
     on_press:
-      - logger.log: "Sending IR: Temp Down"
+      - logger.log: "Sending IR: −"
       - remote_transmitter.transmit_pronto:
           data: "0000 006D 0048 0000 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0013 002E 0013 002E 0013 002E 0013 002D 0014 002E 0033 0113 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0013 002E 0013 002E 0012 002E 0012 002E 0033 0113 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0013 002E 0013 002E 0012 002E 0012 002E 0033 0113 0033 000E 0033 000E 0012 002E 0033 000E 0033 000E 0012 002E 0013 002E 0013 002F 0012 002F 0012 002F 0012 002F 0032 0113 0033 000D 0034 000E 0011 002F 0033 000E 0032 000F 0012 002F 0012 002F 0012 002E 0012 002F 0013 002E 0012 002E 0033 0113 0033 000E 0033 000E 0012 002F 0033 000E 0032 000F 0012 002F 0011 0030 0011 0030 0012 002F 0011 0030 0011 0030 0032 0181"
 
-  # Fan Speed - cycles Low/Medium/High
+  # Mode - cycles Low Heat → High Heat → Fan Only
   - platform: template
-    name: "Heater Fan Speed"
-    icon: "mdi:fan"
+    name: "Mode"
+    icon: "mdi:heat-wave"
+    entity_category: diagnostic
+    disabled_by_default: true
     on_press:
-      - logger.log: "Sending IR: Fan Speed"
+      - logger.log: "Sending IR: Mode"
       - remote_transmitter.transmit_pronto:
           data: "0000 006D 0030 0000 0033 000E 0033 000E 0012 002E 0033 000E 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0013 002E 0013 0134 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0013 0134 0033 000B 0036 000E 0012 002E 0033 000E 0033 000E 0032 0010 0011 0030 0032 000F 0031 0010 0011 002E 0013 002E 0013 0134 0033 000F 0032 000F 0011 002E 0033 000E 0033 000E 0033 000E 0013 002E 0033 000E 0033 000E 0012 002E 0012 002E 0012 0181"
 
-  # Timer - cycles 1hr/2hr/4hr/8hr/Off
+  # Timer - starts setting the Heater Timer (1 to 12 hours with + / −, locks in
+  # 5 s after the last press). Pressing it again while running cancels it.
   - platform: template
-    name: "Heater Timer"
+    name: "Timer"
     icon: "mdi:timer"
+    entity_category: diagnostic
+    disabled_by_default: true
     on_press:
       - logger.log: "Sending IR: Timer"
       - remote_transmitter.transmit_pronto:

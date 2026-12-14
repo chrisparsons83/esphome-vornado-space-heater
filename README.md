@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The design is decided and the build hasn't started yet. The current firmware is an early AI-Thinker prototype that covers connectivity, the camera stream and untested IR buttons.
+The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and untested raw IR buttons. It hasn't been flashed to the new board yet, and it doesn't read the Display yet. CI validates and compiles it on every push.
 
 ## Where things live
 

@@ -1,0 +1,27 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Validate and compile firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Keep in step with min_version in heater-cam.yaml
+      - run: pip install esphome==2026.11.3
+
+      - name: Use placeholder secrets
+        run: cp .github/secrets.ci.yaml secrets.yaml
+
+      - run: esphome config heater-cam.yaml
+
+      - run: esphome compile heater-cam.yaml
