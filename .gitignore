@@ -11,3 +11,8 @@ secrets.yaml
 .DS_Store
 Thumbs.db
 node_modules
+
+# Editor swap and backup files (one can hold secrets.yaml)
+*.swp
+*.swo
+*~

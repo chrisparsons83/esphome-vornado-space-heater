@@ -27,3 +27,6 @@ jobs:
       - run: esphome config heater-cam.yaml
 
       - run: esphome compile heater-cam.yaml
+
+      # The bench IR check config builds on heater-cam.yaml, so catch it breaking
+      - run: esphome config bench-ir.yaml

@@ -1,0 +1,27 @@
+# =============================================================================
+# Bench IR check (issue #19), not the device's real config
+# =============================================================================
+# heater-cam.yaml plus the EK8477 receiver half, which logs every IR code it
+# sees. Press each raw IR button (web UI on port 80) and compare the dumped
+# Pronto with the code in heater-cam.yaml: expect the same length and
+# structure, with small timing differences.
+#
+# Pins:  receiver OUT on GPIO1, VCC to 3.3 V (not 5 V: its output swings to
+#        VCC and the S3's pins aren't 5 V tolerant)
+#
+# Flash it:  esphome run bench-ir.yaml --device <IP>
+# Go back:   esphome run heater-cam.yaml --device <IP>
+# =============================================================================
+
+packages:
+  device: !include heater-cam.yaml
+
+remote_receiver:
+  pin:
+    number: GPIO1
+    # The module's output idles high and pulls low on a mark
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  dump: [pronto, raw]
