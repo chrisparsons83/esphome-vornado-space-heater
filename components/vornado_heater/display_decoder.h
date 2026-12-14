@@ -79,6 +79,12 @@ struct DisplayReading {
   // False when any region gives an invalid pattern. Check it before lit: a
   // backlight that is neither clearly on nor off leaves lit false too.
   bool readable{true};
+
+  bool operator==(const DisplayReading &other) const {
+    return lit == other.lit && display_temperature == other.display_temperature &&
+           set_temperature == other.set_temperature && mode == other.mode && heater_timer == other.heater_timer &&
+           readable == other.readable;
+  }
 };
 
 DisplayReading decode_display(const Frame &frame, const RegionMap &map);
