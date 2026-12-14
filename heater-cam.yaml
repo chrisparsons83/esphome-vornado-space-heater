@@ -141,6 +141,7 @@ esp32_camera_web_server:
 remote_transmitter:
   pin: GPIO14
   carrier_duty_percent: 50%
+  # Already the default, set here to silence ESPHome's warning about it
   non_blocking: true
 
 # -----------------------------------------------------------------------------

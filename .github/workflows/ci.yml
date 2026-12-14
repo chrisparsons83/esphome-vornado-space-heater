@@ -16,8 +16,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Keep in step with min_version in heater-cam.yaml
-      - run: pip install esphome==2026.11.3
+      # Build with the oldest ESPHome the config allows (its min_version)
+      - name: Install ESPHome
+        run: |
+          pip install "esphome==$(sed -n 's/^  min_version: *//p' heater-cam.yaml)"
 
       - name: Use placeholder secrets
         run: cp .github/secrets.ci.yaml secrets.yaml
