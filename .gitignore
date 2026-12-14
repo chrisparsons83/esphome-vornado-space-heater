@@ -3,6 +3,9 @@ secrets.yaml
 *.bin
 .esphome/
 
+# Host test build
+build/
+
 # IDE
 .vscode/
 .idea/

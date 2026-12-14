@@ -1,0 +1,70 @@
+#pragma once
+
+// The Display decoder (ADR 0001). No ESPHome dependency: it is also built and
+// tested on the host.
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+namespace esphome {
+namespace vornado_heater {
+
+// An 8-bit grayscale crop of the LCD, row by row. The pixels are borrowed.
+struct Frame {
+  const uint8_t *pixels;
+  int width;
+  int height;
+};
+
+// A rectangle of the frame, judged by its mean brightness against a threshold
+struct Region {
+  int x;
+  int y;
+  int width;
+  int height;
+  uint8_t threshold;
+};
+
+// Segments a, b, c, d, e, f, g: clockwise from the top, then the middle
+using DigitRegions = std::array<Region, 7>;
+
+// Where everything sits on the Display. Plain data, tuned to the camera mount.
+struct RegionMap {
+  // Patches of blank background, spread out. The Display is lit if any is at or
+  // above its threshold, so a knocked camera that puts a digit over one of them
+  // doesn't read a running Heater as off.
+  std::array<Region, 3> backlight;
+  // A region this bright is washed out by glare and can't be trusted
+  uint8_t glare;
+  // Each pair is tens, ones
+  std::array<DigitRegions, 2> display_temperature;
+  std::array<DigitRegions, 2> set_temperature;
+  // The Heater Timer's tens digit only has segments b and c (it shows 1 or nothing)
+  std::array<Region, 2> heater_timer_tens;
+  DigitRegions heater_timer_ones;
+  // Mode labels, lit when below their threshold
+  Region high_heat;
+  Region low_heat;
+  Region fan_only;
+};
+
+enum class Mode { HIGH_HEAT, LOW_HEAT, FAN_ONLY };
+
+// What one frame shows. A value is empty when the Display isn't showing it or
+// it couldn't be read; readable tells the two apart.
+struct DisplayReading {
+  bool lit{false};
+  std::optional<int> display_temperature;
+  // Empty in Fan Only, where the Display shows FA
+  std::optional<int> set_temperature;
+  std::optional<Mode> mode;
+  std::optional<int> heater_timer;
+  // False when any region gives an invalid pattern
+  bool readable{true};
+};
+
+DisplayReading decode_display(const Frame &frame, const RegionMap &map);
+
+}  // namespace vornado_heater
+}  // namespace esphome

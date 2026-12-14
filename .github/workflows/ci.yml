@@ -6,6 +6,14 @@ permissions:
   contents: read
 
 jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: make test
+
   firmware:
     name: Validate and compile firmware
     runs-on: ubuntu-latest
