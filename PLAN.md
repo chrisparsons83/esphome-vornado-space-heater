@@ -1,5 +1,7 @@
 # ESP32-CAM Heater Controller - Build Plan
 
+> **Superseded.** This is the early AI-Thinker build log. The design is now set by the closed [wayfinder map](https://github.com/chrisparsons83/esphome-vornado-space-heater/issues/6) (ESP32-S3 CAM, on-device Display reading, climate entity). The spec built from that map replaces the phases below. Kept for history and the Phase 1–2 findings.
+
 ## Overview
 Building an ESP32-CAM based controller for a Vornado space heater with camera monitoring and IR control.
 
@@ -42,10 +44,8 @@ Building an ESP32-CAM based controller for a Vornado space heater with camera mo
 - Ready to flash new custom config via USB or OTA
 
 ### Files Reference
-- `heater-cam.yaml` - New config we're building (this plan)
-- `vornado-heater-control.yaml` - Reference for IR Pronto codes only
+- `heater-cam.yaml` - The canonical config (includes the captured IR Pronto codes)
 - `secrets.yaml` - WiFi credentials, API key, passwords
-- `test-minimal.yaml` - Previous minimal test config (can be deleted later)
 
 ---
 
@@ -139,12 +139,12 @@ Building an ESP32-CAM based controller for a Vornado space heater with camera mo
 |-------|--------|------|-------|
 | 1 | Complete | 2026-02-01 | OTA works, API encrypted, HA connected |
 | 2 | Complete | 2026-02-01 | Stream working at :8080, VGA quality |
-| 3 | Not started | | |
+| 3 | Written, untested | | IR buttons in `heater-cam.yaml` |
 | 4 | Not started | | |
 | 5 | Not started | | |
 
 ---
 
 ## Reference
-- IR codes source: `vornado-heater-control.yaml`
+- IR codes source: `heater-cam.yaml`
 - Secrets file: `secrets.yaml`
