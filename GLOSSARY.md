@@ -12,7 +12,7 @@ _Avoid_: Fan speed, heat level
 **Display Temperature**: The Heater's own room-temperature reading (large digits on the Display). Available only while the Display is lit.
 _Avoid_: Room Temperature (for this reading specifically)
 
-**Shed Sensor Temperature**: The reading from the controller's own temperature sensor, mounted on the Heater. Always available, but it reads high while the Heater runs and for a while after, so it is trusted only once the Heater has been off for hours. The morning cold check uses it.
+**Shed Sensor Temperature**: The reading from the controller's own temperature sensor, mounted on the Heater. Always available, but it reads high while the Heater runs and for a while after, so it is trusted only once the Heater has been off for hours. The Morning Check uses it.
 
 **Shed Humidity**: The shed's relative humidity, from the same sensor as the Shed Sensor Temperature. Like that reading, it is trustworthy only once the Heater has been off for a while: it reads low while the Heater warms the sensor.
 
@@ -23,6 +23,11 @@ _Avoid_: Room Temperature (for this reading specifically)
 **Latest Off**: The time of day by which the Heater must be off. Every remote turn-on sets the Heater Timer to run out no later than Latest Off, and the controller also switches the Heater off at Latest Off itself.
 
 **Earliest On**: The time of day before which the Heater may not run. Together with Latest Off it bounds the window in which the Heater may be on. Outside that window, turn-ons are refused, and the controller switches the Heater off if something else turns it on.
+
+**Morning Check**: The series of Check Points each morning that turns the Heater on if the shed is cold. It turns the Heater on at most once a day, and it is finished for the day once the Heater has been on at all, whoever turned it on.
+_Avoid_: Cold-check automation
+
+**Check Point**: A time of day paired with a cold threshold. If, at that time, the Heater is off and the Shed Sensor Temperature is below the threshold, the Heater is turned on. Later Check Points usually have higher thresholds, so a colder shed starts warming earlier.
 
 **Heater State**: What Home Assistant must know to stay in sync: on/off, Set Temperature, Mode, and Heater Timer, as read from the Display rather than assumed from commands sent.
 
