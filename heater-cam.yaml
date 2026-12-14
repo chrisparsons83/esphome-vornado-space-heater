@@ -56,6 +56,13 @@ ota:
     password: !secret ota_password
 
 # -----------------------------------------------------------------------------
+# Clock, for the time in Last Problem. The timezone is that of the computer that
+# builds the firmware.
+# -----------------------------------------------------------------------------
+time:
+  - platform: sntp
+
+# -----------------------------------------------------------------------------
 # WiFi
 # -----------------------------------------------------------------------------
 wifi:
@@ -146,6 +153,7 @@ esp32_camera_web_server:
 
 # -----------------------------------------------------------------------------
 # The Display: read from the camera about once a second (ADR 0001)
+# The Heater: controlled over IR, checking each step on the Display
 # -----------------------------------------------------------------------------
 external_components:
   - source:
@@ -224,6 +232,25 @@ vornado_heater:
     low_heat: [34, 43, 28, 3, 162]
     fan_only: [18, 64, 28, 3, 156]
 
+# The Heater as one thermostat: off / heat / fan_only, with High Heat and Low
+# Heat presets. It shows what the Display shows, and reaches what's asked for by
+# pressing the IR buttons below.
+climate:
+  - platform: vornado_heater
+    name: "Heater"
+    # Its current temperature while the Display is blank
+    shed_sensor_temperature: shed_sensor_temperature
+    power_button: ir_power
+    mode_button: ir_mode
+    up_button: ir_up
+    down_button: ir_down
+
+text_sensor:
+  - platform: vornado_heater
+    # Why the last command didn't work, and when
+    last_problem:
+      name: "Last Problem"
+
 # -----------------------------------------------------------------------------
 # IR Transmitter (GPIO 14)
 # -----------------------------------------------------------------------------
@@ -242,6 +269,7 @@ sensor:
     pin: GPIO21
     model: DHT22
     temperature:
+      id: shed_sensor_temperature
       name: "Shed Sensor Temperature"
     humidity:
       name: "Shed Humidity"
@@ -263,11 +291,13 @@ binary_sensor:
 
 # -----------------------------------------------------------------------------
 # Raw IR buttons (Pronto codes captured from the Vornado remote)
-# For testing IR only, so they are diagnostic and disabled by default in HA
+# The climate entity presses these. In HA they are for testing IR only, so they
+# are diagnostic and disabled by default
 # -----------------------------------------------------------------------------
 button:
   # Power - toggles the Heater on/off
   - platform: template
+    id: ir_power
     name: "Power"
     icon: "mdi:power"
     entity_category: diagnostic
@@ -279,6 +309,7 @@ button:
 
   # + raises the Set Temperature (or the Heater Timer while it is being set)
   - platform: template
+    id: ir_up
     name: "+"
     icon: "mdi:thermometer-plus"
     entity_category: diagnostic
@@ -291,6 +322,7 @@ button:
   # − lowers the Set Temperature (or the Heater Timer while it is being set)
   - platform: template
     # ASCII hyphen: ESPHome treats U+2212 and "+" as the same ID
+    id: ir_down
     name: "-"
     icon: "mdi:thermometer-minus"
     entity_category: diagnostic
@@ -302,6 +334,7 @@ button:
 
   # Mode - cycles Low Heat → High Heat → Fan Only
   - platform: template
+    id: ir_mode
     name: "Mode"
     icon: "mdi:heat-wave"
     entity_category: diagnostic

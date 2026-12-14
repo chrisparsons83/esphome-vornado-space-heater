@@ -34,6 +34,10 @@ class DisplayStabiliser {
   // Call often: the Display turns unreadable with time, even if frames stop
   DisplayChanges tick(uint32_t now_ms);
 
+  // Whether the last frame added agreed with the one before, so reading() was
+  // confirmed just now, changed or not
+  bool matched() const { return matched_; }
+
   // Whether the Display can be read. Empty until that is known either way.
   std::optional<bool> readable() const { return readable_; }
 
@@ -47,6 +51,7 @@ class DisplayStabiliser {
   std::optional<DisplayReading> reading_;
   std::optional<DisplayReading> previous_reading_;
   uint32_t previous_reading_ms_{0};
+  bool matched_{false};
   // Boot, until 2 frames have matched
   uint32_t matched_ms_{0};
 };

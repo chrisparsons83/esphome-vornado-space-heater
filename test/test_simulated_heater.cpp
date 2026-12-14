@@ -1,0 +1,87 @@
+#include "doctest.h"
+
+#include "simulated_heater.h"
+
+using namespace esphome::vornado_heater;
+
+// A Heater that has just been turned on, in Low Heat at 68
+static SimulatedHeater turned_on() {
+  SimulatedHeater heater;
+  heater.press(Button::POWER, 0);
+  return heater;
+}
+
+TEST_CASE("Simulated heater: Power toggles") {
+  SimulatedHeater heater;
+  CHECK_FALSE(heater.display(0).lit);
+  heater.press(Button::POWER, 1000);
+  CHECK(heater.on());
+  CHECK(heater.display(1000).lit);
+  heater.press(Button::POWER, 2000);
+  CHECK_FALSE(heater.on());
+}
+
+TEST_CASE("Simulated heater: Mode cycles Low Heat, High Heat, Fan Only") {
+  SimulatedHeater heater = turned_on();
+  CHECK(heater.display(0).mode == Mode::LOW_HEAT);
+  heater.press(Button::MODE, 1000);
+  CHECK(heater.display(1000).mode == Mode::HIGH_HEAT);
+  heater.press(Button::MODE, 2000);
+  CHECK(heater.display(2000).mode == Mode::FAN_ONLY);
+  CHECK_FALSE(heater.display(2000).set_temperature.has_value());
+  heater.press(Button::MODE, 3000);
+  CHECK(heater.display(3000).mode == Mode::LOW_HEAT);
+  CHECK(heater.display(3000).set_temperature == 68);
+}
+
+TEST_CASE("Simulated heater: + and − step the Set Temperature between 60 and 90") {
+  SimulatedHeater heater = turned_on();
+  heater.press(Button::UP, 0);
+  CHECK(heater.display(0).set_temperature == 69);
+  heater.press(Button::DOWN, 0);
+  CHECK(heater.display(0).set_temperature == 68);
+  for (int i = 0; i < 40; i++)
+    heater.press(Button::UP, 0);
+  CHECK(heater.display(0).set_temperature == 90);
+  for (int i = 0; i < 40; i++)
+    heater.press(Button::DOWN, 0);
+  CHECK(heater.display(0).set_temperature == 60);
+}
+
+TEST_CASE("Simulated heater: the Display stays lit for an 8 s countdown after Off") {
+  SimulatedHeater heater = turned_on();
+  heater.press(Button::POWER, 10000);
+  CHECK(heater.display(17999).lit);
+  CHECK_FALSE(heater.display(18000).lit);
+}
+
+TEST_CASE("Simulated heater: turning on restores the last Mode and Set Temperature") {
+  SimulatedHeater heater = turned_on();
+  heater.press(Button::MODE, 0);
+  heater.press(Button::UP, 0);
+  heater.press(Button::POWER, 1000);
+  // Nothing but Power works once it's off
+  heater.press(Button::MODE, 20000);
+  heater.press(Button::UP, 20000);
+  heater.press(Button::POWER, 30000);
+  CHECK(heater.display(30000).mode == Mode::HIGH_HEAT);
+  CHECK(heater.display(30000).set_temperature == 69);
+}
+
+TEST_CASE("Simulated heater: a dropped press does nothing") {
+  SimulatedHeater heater = turned_on();
+  heater.drop_next(Button::UP);
+  heater.press(Button::UP, 0);
+  CHECK(heater.display(0).set_temperature == 68);
+  heater.press(Button::UP, 0);
+  CHECK(heater.display(0).set_temperature == 69);
+}
+
+TEST_CASE("Simulated heater: a press at the heater works like one over IR") {
+  SimulatedHeater heater = turned_on();
+  heater.press_at_heater(Button::MODE, 0);
+  CHECK(heater.display(0).mode == Mode::HIGH_HEAT);
+  // Only the device's presses are counted
+  CHECK(heater.presses(Button::MODE) == 0);
+  CHECK(heater.presses(Button::POWER) == 1);
+}

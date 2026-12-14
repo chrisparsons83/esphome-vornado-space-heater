@@ -1,12 +1,14 @@
-"""Reads the Vornado heater's Display from the camera (ADR 0001)."""
+"""Reads the Vornado heater's Display from the camera (ADR 0001) and controls the
+Heater over IR."""
 
 import esphome.codegen as cg
+from esphome.components import time
 from esphome.components.esp32 import add_idf_component
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_TIME_ID
 
-DEPENDENCIES = ["esp32", "esp32_camera", "psram"]
-AUTO_LOAD = ["binary_sensor", "sensor"]
+DEPENDENCIES = ["esp32", "esp32_camera", "psram", "time"]
+AUTO_LOAD = ["binary_sensor", "button", "climate", "sensor", "text_sensor"]
 
 CONF_VORNADO_HEATER_ID = "vornado_heater_id"
 CONF_REGION_MAP = "region_map"
@@ -70,6 +72,8 @@ CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(VornadoHeater),
         cv.Required(CONF_REGION_MAP): REGION_MAP_SCHEMA,
+        # The clock Last Problem takes its time from
+        cv.GenerateID(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -117,4 +121,5 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_region_map(_region_map(config[CONF_REGION_MAP])))
+    cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
     add_idf_component(name="espressif/esp_new_jpeg", ref="1.0.2")
