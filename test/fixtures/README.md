@@ -4,7 +4,7 @@
 
 They stand in until there are snapshots through the mount.
 
-| Fixture | Room | Set | Mode | Timer | Note |
+| Fixture | Display Temperature | Set | Mode | Timer | Note |
 | --- | --- | --- | --- | --- | --- |
 | `off` | | | | | blank Display |
 | `low_heat_set_68` | 67 | 68 | Low Heat | | |
