@@ -61,13 +61,13 @@ class HeaterController {
 
   // Every reading the stabiliser has just confirmed, changed or not. A press is
   // only judged on a reading that has arrived since.
-  void display(const DisplayReading &reading, uint32_t now_ms);
+  void on_reading(const DisplayReading &reading, uint32_t now_ms);
 
   // Call often. Returns the button to press now, if any. Times are milliseconds
   // since boot and may wrap.
   std::optional<Button> tick(uint32_t now_ms);
 
-  void set_shed_temperature(std::optional<float> fahrenheit) { this->shed_temperature_ = fahrenheit; }
+  void set_shed_sensor_temperature(std::optional<float> fahrenheit) { this->shed_sensor_temperature_ = fahrenheit; }
   // Minutes after midnight, or empty if the time isn't known
   void set_clock(std::optional<int> minute_of_day) { this->minute_of_day_ = minute_of_day; }
 
@@ -97,6 +97,9 @@ class HeaterController {
     // An Off has blanked the Display
     bool blanked{false};
 
+    // +1 for a + press, -1 for a −
+    int direction() const { return this->button == Button::UP ? 1 : -1; }
+
     uint32_t confirm_ms() const {
       return this->button == Button::POWER && this->before.lit ? OFF_CONFIRM_MS : CONFIRM_MS;
     }
@@ -115,6 +118,7 @@ class HeaterController {
   std::optional<Button> press_(uint32_t now_ms);
   std::optional<Button> start_next_step_(uint32_t now_ms);
   std::optional<Button> start_(Button button, int presses, uint32_t now_ms);
+  void abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms);
   void abandon_(const char *reason);
   const char *command_name_() const;
   void report_(const std::string &problem);
@@ -123,7 +127,7 @@ class HeaterController {
   std::optional<DisplayReading> reading_;
   std::optional<int> last_set_temperature_;
   std::optional<Mode> last_heat_mode_;
-  std::optional<float> shed_temperature_;
+  std::optional<float> shed_sensor_temperature_;
   std::optional<int> minute_of_day_;
   std::optional<std::string> problem_;
 

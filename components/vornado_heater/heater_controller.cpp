@@ -69,7 +69,7 @@ bool HeaterController::accepts_(const ClimateCommand &command) {
   return false;
 }
 
-void HeaterController::display(const DisplayReading &reading, uint32_t now_ms) {
+void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms) {
   if (this->power_press_ && (reading.lit == this->power_press_->wanted_lit ||
                              now_ms - this->power_press_->ms >= this->power_press_->confirm_ms))
     this->power_press_.reset();
@@ -116,9 +116,8 @@ bool HeaterController::explains_(const DisplayReading &reading) {
   if (reading.mode != before.mode || !reading.set_temperature)
     return false;
   // Between what was last read and as far as the presses sent can take it
-  const int direction = step.button == Button::UP ? 1 : -1;
-  const int moved = direction * (*reading.set_temperature - *this->reading_->set_temperature);
-  const int past = direction * (*reading.set_temperature - *before.set_temperature) - step.sent;
+  const int moved = step.direction() * (*reading.set_temperature - *this->reading_->set_temperature);
+  const int past = step.direction() * (*reading.set_temperature - *before.set_temperature) - step.sent;
   return moved >= 0 && past <= 0;
 }
 
@@ -143,13 +142,11 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
     done = changed;
   } else {
     changed = this->reading_->set_temperature != step.before.set_temperature;
-    const int direction = step.button == Button::UP ? 1 : -1;
-    done = this->reading_->set_temperature == *step.before.set_temperature + direction * step.sent;
+    done = this->reading_->set_temperature == *step.before.set_temperature + step.direction() * step.sent;
   }
 
   if (!done && !step.due) {
-    if (now_ms - step.last_press_ms >= step.confirm_ms() + NOT_READ_MS)
-      this->abandon_("Display not read");
+    this->abandon_if_not_read_(step.last_press_ms, step.confirm_ms(), now_ms);
     return {};
   }
   if (changed) {
@@ -179,8 +176,7 @@ std::optional<Button> HeaterController::start_next_step_(uint32_t now_ms) {
     }
     this->turning_on_ = want_lit;
     if (this->power_press_) {
-      if (now_ms - this->power_press_->ms >= this->power_press_->confirm_ms + NOT_READ_MS)
-        this->abandon_("Display not read");
+      this->abandon_if_not_read_(this->power_press_->ms, this->power_press_->confirm_ms, now_ms);
       return {};
     }
     return this->start_(Button::POWER, 1, now_ms);
@@ -221,6 +217,12 @@ std::optional<Button> HeaterController::press_(uint32_t now_ms) {
   step.unsent--;
   step.last_press_ms = now_ms;
   return step.button;
+}
+
+// Past the time a press should have shown up, with no reading at all since
+void HeaterController::abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms) {
+  if (now_ms - pressed_ms >= confirm_ms + NOT_READ_MS)
+    this->abandon_("Display not read");
 }
 
 void HeaterController::abandon_(const char *reason) {
@@ -266,7 +268,7 @@ std::optional<ClimateState> HeaterController::climate_state() const {
   const DisplayReading &shown = *this->reading_;
   ClimateState state;
   state.hvac_mode = hvac_mode_of(shown);
-  state.current_temperature = this->shed_temperature_;
+  state.current_temperature = this->shed_sensor_temperature_;
   if (shown.lit && shown.display_temperature)
     state.current_temperature = static_cast<float>(*shown.display_temperature);
   if (state.hvac_mode == HvacMode::HEAT)

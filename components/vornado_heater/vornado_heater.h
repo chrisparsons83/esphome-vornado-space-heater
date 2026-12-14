@@ -38,7 +38,7 @@ class VornadoHeater : public Component, public camera::CameraListener {
   void set_region_map(const RegionMap &region_map) { this->region_map_ = region_map; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
   void set_climate(VornadoClimate *climate) { this->climate_ = climate; }
-  void set_shed_temperature_sensor(sensor::Sensor *sensor) { this->shed_temperature_sensor_ = sensor; }
+  void set_shed_sensor_temperature_sensor(sensor::Sensor *sensor) { this->shed_sensor_temperature_sensor_ = sensor; }
 
   // A call to the climate entity
   void control(const ClimateCommand &command);
@@ -64,7 +64,7 @@ class VornadoHeater : public Component, public camera::CameraListener {
   HeaterController controller_;
   time::RealTimeClock *time_{nullptr};
   VornadoClimate *climate_{nullptr};
-  sensor::Sensor *shed_temperature_sensor_{nullptr};
+  sensor::Sensor *shed_sensor_temperature_sensor_{nullptr};
   // The frame waiting to be read. The camera can't take another until it's let go.
   std::shared_ptr<camera::CameraImage> image_;
 };

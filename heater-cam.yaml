@@ -321,8 +321,8 @@ button:
 
   # − lowers the Set Temperature (or the Heater Timer while it is being set)
   - platform: template
-    # ASCII hyphen: ESPHome treats U+2212 and "+" as the same ID
     id: ir_down
+    # ASCII hyphen: ESPHome treats U+2212 and "+" as the same ID
     name: "-"
     icon: "mdi:thermometer-minus"
     entity_category: diagnostic

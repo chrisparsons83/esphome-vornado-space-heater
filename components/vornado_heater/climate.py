@@ -36,7 +36,7 @@ async def to_code(config):
     await cg.register_parented(var, hub)
     cg.add(hub.set_climate(var))
     cg.add(
-        hub.set_shed_temperature_sensor(
+        hub.set_shed_sensor_temperature_sensor(
             await cg.get_variable(config[CONF_SHED_SENSOR_TEMPERATURE])
         )
     )

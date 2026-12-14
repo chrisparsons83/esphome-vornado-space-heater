@@ -35,7 +35,7 @@ struct Rig {
 
   Rig() {
     controller.set_clock(7 * 60);
-    controller.set_shed_temperature(41.5f);
+    controller.set_shed_sensor_temperature(41.5f);
   }
 
   void run(uint32_t ms) {
@@ -51,7 +51,7 @@ struct Rig {
         if (stabiliser.matched()) {
           longest_unread_ms = std::max(longest_unread_ms, now - confirmed_ms);
           confirmed_ms = now;
-          controller.display(*stabiliser.reading(), now);
+          controller.on_reading(*stabiliser.reading(), now);
         }
       }
       stabiliser.tick(now);

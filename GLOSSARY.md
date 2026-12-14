@@ -29,6 +29,8 @@ _Avoid_: Cold-check automation
 
 **Check Point**: A time of day paired with a cold threshold. If, at that time, the Heater is off and the Shed Sensor Temperature is below the threshold, the Heater is turned on. Later Check Points usually have higher thresholds, so a colder shed starts warming earlier.
 
+**Last Problem**: Why the last command from Home Assistant didn't work, and when, as one short line. Its wording keeps three kinds apart: a command *abandoned* part-way (a press that never showed up, a Display changed at the Heater), a request *refused* (the Heater can't do it now, such as a preset while off or a turn-on outside the window), and a command *blocked* (the Display can't be read). The Heater alerts blueprint matches on it.
+
 **Heater State**: What Home Assistant must know to stay in sync: on/off, Set Temperature, Mode, and Heater Timer, as read from the Display rather than assumed from commands sent.
 
 **In Sync**: Home Assistant's view of the Heater State matches the Display, including after changes made at the Heater or with its physical remote.

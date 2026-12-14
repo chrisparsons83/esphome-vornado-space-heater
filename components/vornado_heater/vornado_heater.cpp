@@ -58,9 +58,9 @@ void VornadoHeater::setup() {
     camera::Camera::instance()->request_image(FRAME_REQUESTER);
     this->update_clock_();
   });
-  if (this->shed_temperature_sensor_ != nullptr) {
-    this->shed_temperature_sensor_->add_on_state_callback(
-        [this](float celsius) { this->controller_.set_shed_temperature(to_fahrenheit(celsius)); });
+  if (this->shed_sensor_temperature_sensor_ != nullptr) {
+    this->shed_sensor_temperature_sensor_->add_on_state_callback(
+        [this](float celsius) { this->controller_.set_shed_sensor_temperature(to_fahrenheit(celsius)); });
   }
 }
 
@@ -144,9 +144,9 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
   const auto before = this->stabiliser_.reading();
   const DisplayChanges changes = this->stabiliser_.add_frame(reading, now);
   const auto &after = this->stabiliser_.reading();
-  // Logs Mode and Set Temperature too, which have no entity of their own. -1 is none.
   if (this->stabiliser_.matched())
-    this->controller_.display(*after, now);
+    this->controller_.on_reading(*after, now);
+  // Logs Mode and Set Temperature too, which have no entity of their own. -1 is none.
   if (after && !(before == after)) {
     ESP_LOGD(TAG, "Display: lit %s, Display Temperature %d, Set Temperature %d, Mode %s, Heater Timer %d", YESNO(after->lit),
              after->display_temperature.value_or(-1), after->set_temperature.value_or(-1), mode_name(after->mode),
