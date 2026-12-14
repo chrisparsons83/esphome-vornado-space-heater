@@ -8,6 +8,13 @@
 
 #include "display_decoder.h"
 
+struct Area {
+  int x;
+  int y;
+  int width;
+  int height;
+};
+
 // A grayscale fixture, loaded from a binary PGM, that tests can damage
 struct Image {
   int width{0};
@@ -42,10 +49,18 @@ struct Image {
         at(x, y) = value;
   }
 
-  void copy_from(Image &source, int x0, int y0, int copy_width, int copy_height) {
-    for (int y = y0; y < y0 + copy_height; y++)
-      for (int x = x0; x < x0 + copy_width; x++)
-        at(x, y) = source.at(x, y);
+  void copy_from(const Image &source, const Area &area) {
+    for (int y = area.y; y < area.y + area.height; y++)
+      for (int x = area.x; x < area.x + area.width; x++)
+        at(x, y) = source.pixels.at(static_cast<size_t>(y) * source.width + x);
+  }
+
+  // As a camera set to expose this much more or less would see it
+  Image exposed(int percent) const {
+    Image result = *this;
+    for (uint8_t &pixel : result.pixels)
+      pixel = static_cast<uint8_t>(std::min(255, pixel * percent / 100));
+    return result;
   }
 
   // The same picture as a camera knocked by (dx, dy) would see it

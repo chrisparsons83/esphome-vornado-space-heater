@@ -10,6 +10,8 @@ constexpr uint8_t DIGIT_PATTERNS[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D
 constexpr uint8_t LETTER_F = 0x71;
 constexpr uint8_t LETTER_A = 0x77;
 constexpr uint8_t BLANK = 0x00;
+// The timer's tens digit is a 1: both of its two segments
+constexpr uint8_t TIMER_ONE = 0x3;
 // The Heater's Set Temperature range, in °F
 constexpr int MIN_SET_TEMPERATURE = 60;
 constexpr int MAX_SET_TEMPERATURE = 90;
@@ -20,19 +22,6 @@ bool fits(const Frame &frame, const Region &r) {
          r.y + r.height <= frame.height;
 }
 
-bool all_fit(const Frame &frame, const RegionMap &map) {
-  auto all = [&](const auto &regions) {
-    for (const Region &region : regions)
-      if (!fits(frame, region))
-        return false;
-    return true;
-  };
-  return all(map.backlight) && all(map.display_temperature[0]) && all(map.display_temperature[1]) &&
-         all(map.set_temperature[0]) && all(map.set_temperature[1]) && all(map.heater_timer_tens) &&
-         all(map.heater_timer_ones) && fits(frame, map.high_heat) && fits(frame, map.low_heat) &&
-         fits(frame, map.fan_only);
-}
-
 int mean_brightness(const Frame &frame, const Region &region) {
   int sum = 0;
   for (int y = region.y; y < region.y + region.height; y++)
@@ -41,11 +30,18 @@ int mean_brightness(const Frame &frame, const Region &region) {
   return sum / (region.width * region.height);
 }
 
-bool is_lit(const Frame &frame, const RegionMap &map) {
-  for (const Region &patch : map.backlight)
-    if (mean_brightness(frame, patch) >= patch.threshold)
-      return true;
-  return false;
+enum class Backlight { LIT, BLANK, UNCLEAR };
+
+Backlight read_backlight(const Frame &frame, const RegionMap &map) {
+  Backlight backlight = Backlight::BLANK;
+  for (const Region &patch : map.backlight) {
+    const int brightness = mean_brightness(frame, patch);
+    if (brightness >= patch.threshold)
+      return Backlight::LIT;
+    if (brightness >= map.blank_ceiling)
+      backlight = Backlight::UNCLEAR;
+  }
+  return backlight;
 }
 
 // Which of the regions are dark (segments and labels are dark on the
@@ -70,6 +66,12 @@ std::optional<int> digit_value(uint8_t pattern) {
   return std::nullopt;
 }
 
+// Whether the printed marks are where the map expects them
+bool is_aligned(const Frame &frame, const RegionMap &map) {
+  const auto dark = dark_regions(frame, map.alignment, map.glare);
+  return dark && *dark == (1 << map.alignment.size()) - 1;
+}
+
 // Both temperature fields. A field showing FA is reported in shows_fa.
 std::optional<int> read_temperature(const Frame &frame, const std::array<DigitRegions, 2> &field, uint8_t glare,
                                     bool *shows_fa = nullptr) {
@@ -91,10 +93,9 @@ std::optional<int> read_temperature(const Frame &frame, const std::array<DigitRe
 bool read_heater_timer(const Frame &frame, const RegionMap &map, std::optional<int> &hours) {
   const auto tens = dark_regions(frame, map.heater_timer_tens, map.glare);
   const auto ones = dark_regions(frame, map.heater_timer_ones, map.glare);
-  // The tens digit is either blank or a 1 (both of its segments)
-  if (!tens || !ones || (*tens != 0x0 && *tens != 0x3))
+  if (!tens || !ones || (*tens != BLANK && *tens != TIMER_ONE))
     return false;
-  const bool has_ten = *tens != 0x0;
+  const bool has_ten = *tens == TIMER_ONE;
   if (*ones == BLANK)
     return !has_ten;
   const auto digit = digit_value(*ones);
@@ -109,43 +110,47 @@ bool read_heater_timer(const Frame &frame, const RegionMap &map, std::optional<i
 
 // Exactly one Mode label is lit
 std::optional<Mode> read_mode(const Frame &frame, const RegionMap &map) {
+  // The labels and the Mode each one names, in the same order
   const std::array<Region, 3> labels{map.high_heat, map.low_heat, map.fan_only};
+  constexpr std::array<Mode, 3> modes{Mode::HIGH_HEAT, Mode::LOW_HEAT, Mode::FAN_ONLY};
   const auto lit = dark_regions(frame, labels, map.glare);
   if (!lit)
     return std::nullopt;
-  switch (*lit) {
-    case 0x1:
-      return Mode::HIGH_HEAT;
-    case 0x2:
-      return Mode::LOW_HEAT;
-    case 0x4:
-      return Mode::FAN_ONLY;
-    default:
-      return std::nullopt;
-  }
+  for (size_t i = 0; i < labels.size(); i++)
+    if (*lit == 1 << i)
+      return modes[i];
+  return std::nullopt;
 }
 
 }  // namespace
 
 DisplayReading decode_display(const Frame &frame, const RegionMap &map) {
   DisplayReading reading;
-  if (!all_fit(frame, map)) {
+  if (!map.all_regions([&](const Region &region) { return fits(frame, region); })) {
     reading.readable = false;
     return reading;
   }
   // A blank Display is a good reading: the Heater is off
-  reading.lit = is_lit(frame, map);
-  if (!reading.lit)
+  const Backlight backlight = read_backlight(frame, map);
+  reading.lit = backlight == Backlight::LIT;
+  if (!reading.lit) {
+    reading.readable = backlight == Backlight::BLANK;
     return reading;
+  }
+  // Regions that have slid off their segments can spell a different digit
+  if (!is_aligned(frame, map)) {
+    reading.readable = false;
+    return reading;
+  }
 
   reading.display_temperature = read_temperature(frame, map.display_temperature, map.glare);
   if (!reading.display_temperature)
     reading.readable = false;
 
   bool shows_fa = false;
-  const auto set = read_temperature(frame, map.set_temperature, map.glare, &shows_fa);
-  if (set && *set >= MIN_SET_TEMPERATURE && *set <= MAX_SET_TEMPERATURE)
-    reading.set_temperature = set;
+  const auto set_temperature = read_temperature(frame, map.set_temperature, map.glare, &shows_fa);
+  if (set_temperature && *set_temperature >= MIN_SET_TEMPERATURE && *set_temperature <= MAX_SET_TEMPERATURE)
+    reading.set_temperature = set_temperature;
   else if (!shows_fa)
     reading.readable = false;
 

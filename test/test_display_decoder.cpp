@@ -52,10 +52,11 @@ TEST_CASE("Heater Timer set to 10") {
 // In the High Heat and Fan Only photos, glare washes out the top segment of the
 // Heater Timer's "0" completely (see "Real glare" below). The set-72 photo shows
 // the same 10 clearly, so these two borrow its digit to read a whole clean frame.
+static const Area HEATER_TIMER_DIGITS = {70, 112, 48, 68};
+
 static Image with_clean_timer(const std::string &name) {
   Image image = Image::load(name);
-  Image clean = Image::load("low_heat_set_72_timer_10");
-  image.copy_from(clean, 70, 112, 48, 68);
+  image.copy_from(Image::load("low_heat_set_72_timer_10"), HEATER_TIMER_DIGITS);
   return image;
 }
 
@@ -159,28 +160,6 @@ TEST_CASE("A misaligned frame") {
 
 static const char *const CLEAN_LIT_FIXTURES[] = {"low_heat_set_68", "low_heat_set_72", "low_heat_set_72_timer_10"};
 
-// A wrong value that passes as readable would be acted on; unreadable is safe
-TEST_CASE("A camera nudged by up to 2 px reads the same values, or is not readable") {
-  for (const char *name : CLEAN_LIT_FIXTURES) {
-    CAPTURE(std::string(name));
-    const Image image = Image::load(name);
-    const DisplayReading at_rest = decode(image);
-    for (int dy = -2; dy <= 2; dy++)
-      for (int dx = -2; dx <= 2; dx++) {
-        const DisplayReading moved = decode(image.shifted(dx, dy));
-        if (!moved.readable)
-          continue;
-        CAPTURE(dx);
-        CAPTURE(dy);
-        CHECK(moved.lit);
-        CHECK(moved.display_temperature == at_rest.display_temperature);
-        CHECK(moved.set_temperature == at_rest.set_temperature);
-        CHECK(moved.mode == at_rest.mode);
-        CHECK(moved.heater_timer == at_rest.heater_timer);
-      }
-  }
-}
-
 TEST_CASE("A knocked camera never reads a lit Display as off") {
   for (const char *name : CLEAN_LIT_FIXTURES) {
     CAPTURE(std::string(name));
@@ -195,6 +174,62 @@ TEST_CASE("A knocked camera never reads a lit Display as off") {
         }
       }
   }
+}
+
+TEST_CASE("A sideways knock that would turn 68 into 62") {
+  const DisplayReading reading = decode(Image::load("low_heat_set_68").shifted(-4, -1));
+  CHECK(reading.lit);
+  CHECK_FALSE(reading.readable);
+  CHECK_FALSE(reading.set_temperature.has_value());
+}
+
+// A wrong value that passes as readable would be acted on; unreadable is safe
+TEST_CASE("A camera knocked any distance never reads wrong values") {
+  for (const char *name : CLEAN_LIT_FIXTURES) {
+    CAPTURE(std::string(name));
+    const Image image = Image::load(name);
+    const DisplayReading at_rest = decode(image);
+    for (int dy = -40; dy <= 40; dy++)
+      for (int dx = -40; dx <= 40; dx++) {
+        const DisplayReading moved = decode(image.shifted(dx, dy));
+        if (!moved.readable)
+          continue;
+        CAPTURE(dx);
+        CAPTURE(dy);
+        CHECK(moved.display_temperature == at_rest.display_temperature);
+        CHECK(moved.set_temperature == at_rest.set_temperature);
+        CHECK(moved.mode == at_rest.mode);
+        CHECK(moved.heater_timer == at_rest.heater_timer);
+      }
+  }
+}
+
+TEST_CASE("A dimly exposed lit Display is never read as off") {
+  for (const char *name : CLEAN_LIT_FIXTURES) {
+    CAPTURE(std::string(name));
+    for (int percent : {70, 75}) {
+      CAPTURE(percent);
+      const DisplayReading reading = decode(Image::load(name).exposed(percent));
+      // Lit, or else not readable
+      CHECK((reading.lit || !reading.readable));
+    }
+  }
+}
+
+TEST_CASE("A black frame is a Display that is off") {
+  const DisplayReading reading = decode(Image::load("off").exposed(0));
+  CHECK_FALSE(reading.lit);
+  CHECK(reading.readable);
+}
+
+TEST_CASE("The Heater Timer showing 0") {
+  Image image = Image::load("low_heat_set_72_timer_10");
+  const RegionMap &map = PHONE_PHOTO_REGION_MAP;
+  image.fill(map.heater_timer_tens[0], BACKGROUND);
+  image.fill(map.heater_timer_tens[1], BACKGROUND);
+  const DisplayReading reading = decode(image);
+  CHECK(reading.readable);
+  CHECK(reading.heater_timer == 0);
 }
 
 TEST_CASE("A frame smaller than the region map") {

@@ -7,6 +7,9 @@
 
 inline const esphome::vornado_heater::RegionMap PHONE_PHOTO_REGION_MAP = {
     /* backlight */ {{{136, 92, 12, 12, 137}, {4, 90, 12, 12, 132}, {230, 90, 12, 12, 127}}},
+    /* blank_ceiling */ 115,
+    /* alignment: the T of TEMP, the O's of ROOM */
+    {{{241, 46, 2, 5, 150}, {262, 39, 5, 2, 152}}},
     /* glare */ 235,
     /* display_temperature */
     {{
