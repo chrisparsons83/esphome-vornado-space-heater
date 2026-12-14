@@ -31,9 +31,37 @@ static const char *mode_name(const std::optional<Mode> &mode) {
 
 static float to_state(const std::optional<int> &value) { return value ? static_cast<float>(*value) : NAN; }
 
+// The DHT22 reads in °C, and the controller works in the Heater's °F
+static std::optional<float> to_fahrenheit(float celsius) {
+  if (std::isnan(celsius))
+    return {};
+  return celsius * 9.0f / 5.0f + 32.0f;
+}
+
+static const char *button_name(Button button) {
+  switch (button) {
+    case Button::POWER:
+      return "Power";
+    case Button::MODE:
+      return "Mode";
+    case Button::UP:
+      return "+";
+    case Button::DOWN:
+      return "-";
+  }
+  return "?";
+}
+
 void VornadoHeater::setup() {
   camera::Camera::instance()->add_listener(this);
-  this->set_interval(FRAME_INTERVAL_MS, []() { camera::Camera::instance()->request_image(FRAME_REQUESTER); });
+  this->set_interval(FRAME_INTERVAL_MS, [this]() {
+    camera::Camera::instance()->request_image(FRAME_REQUESTER);
+    this->update_clock_();
+  });
+  if (this->shed_sensor_temperature_sensor_ != nullptr) {
+    this->shed_sensor_temperature_sensor_->add_on_state_callback(
+        [this](float celsius) { this->controller_.set_shed_sensor_temperature(to_fahrenheit(celsius)); });
+  }
 }
 
 void VornadoHeater::dump_config() {
@@ -42,6 +70,8 @@ void VornadoHeater::dump_config() {
   LOG_BINARY_SENSOR("  ", "Display readable", this->display_readable_binary_sensor_);
   LOG_SENSOR("  ", "Display Temperature", this->display_temperature_sensor_);
   LOG_SENSOR("  ", "Heater Timer", this->heater_timer_sensor_);
+  LOG_TEXT_SENSOR("  ", "Last Problem", this->last_problem_text_sensor_);
+  LOG_CLIMATE("  ", "Heater", this->climate_);
 }
 
 void VornadoHeater::on_camera_image(const std::shared_ptr<camera::CameraImage> &image) {
@@ -58,6 +88,48 @@ void VornadoHeater::loop() {
     this->image_.reset();
   }
   this->publish_(this->stabiliser_.tick(now));
+
+  if (const auto button = this->controller_.tick(now))
+    this->press_(*button);
+  this->report_problem_();
+  if (this->climate_ != nullptr) {
+    if (const auto state = this->controller_.climate_state())
+      this->climate_->show(*state);
+  }
+}
+
+void VornadoHeater::control(const ClimateCommand &command) {
+  this->update_clock_();
+  this->controller_.command(command);
+  this->report_problem_();
+}
+
+void VornadoHeater::update_clock_() {
+  const auto time = this->time_->now();
+  std::optional<int> minute_of_day;
+  if (time.is_valid())
+    minute_of_day = time.hour * 60 + time.minute;
+  this->controller_.set_clock(minute_of_day);
+}
+
+// Through the raw IR buttons, which hold the Pronto codes
+void VornadoHeater::press_(Button button) {
+  ESP_LOGD(TAG, "Pressing %s", button_name(button));
+  button::Button *ir = button == Button::POWER  ? this->power_button_
+                       : button == Button::MODE ? this->mode_button_
+                       : button == Button::UP   ? this->up_button_
+                                                : this->down_button_;
+  if (ir != nullptr)
+    ir->press();
+}
+
+void VornadoHeater::report_problem_() {
+  const auto problem = this->controller_.take_problem();
+  if (!problem)
+    return;
+  ESP_LOGW(TAG, "%s", problem->c_str());
+  if (this->last_problem_text_sensor_ != nullptr)
+    this->last_problem_text_sensor_->publish_state(*problem);
 }
 
 void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
@@ -72,6 +144,8 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
   const auto before = this->stabiliser_.reading();
   const DisplayChanges changes = this->stabiliser_.add_frame(reading, now);
   const auto &after = this->stabiliser_.reading();
+  if (this->stabiliser_.matched())
+    this->controller_.on_reading(*after, now);
   // Logs Mode and Set Temperature too, which have no entity of their own. -1 is none.
   if (after && !(before == after)) {
     ESP_LOGD(TAG, "Display: lit %s, Display Temperature %d, Set Temperature %d, Mode %s, Heater Timer %d", YESNO(after->lit),

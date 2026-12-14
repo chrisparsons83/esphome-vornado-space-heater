@@ -39,6 +39,24 @@ static DisplayStabiliser showing_67() {
   return stabiliser;
 }
 
+TEST_CASE("Each frame that agrees with the one before counts as matched, changed or not") {
+  DisplayStabiliser stabiliser;
+  CHECK_FALSE(stabiliser.matched());
+  stabiliser.add_frame(lit_reading(67), 1000);
+  CHECK_FALSE(stabiliser.matched());
+  stabiliser.add_frame(lit_reading(67), 2000);
+  CHECK(stabiliser.matched());
+  stabiliser.add_frame(lit_reading(67), 3000);
+  CHECK(stabiliser.matched());
+  stabiliser.add_frame(lit_reading(68), 4000);
+  CHECK_FALSE(stabiliser.matched());
+  DisplayReading unreadable = lit_reading(68);
+  unreadable.readable = false;
+  stabiliser.add_frame(unreadable, 5000);
+  stabiliser.add_frame(unreadable, 6000);
+  CHECK_FALSE(stabiliser.matched());
+}
+
 TEST_CASE("Nothing is published while the Display is unchanged") {
   DisplayStabiliser stabiliser = showing_67();
   for (uint32_t now = 3000; now <= 30000; now += 1000) {

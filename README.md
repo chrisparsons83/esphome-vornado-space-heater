@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater. It now reads the Display about once a second and publishes Display lit, Display readable, Display Temperature and Heater Timer. The region map and camera window are still provisional, measured on phone photos, so those readings mean nothing until they're tuned through the mount. On every push, CI runs the tests and validates and compiles the firmware.
+The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater. It now reads the Display about once a second and publishes Display lit, Display readable, Display Temperature and Heater Timer. It also offers the heater as one climate entity (off / heat / fan_only, High Heat and Low Heat presets, 60–90 °F), reaching each target by pressing the IR buttons and checking the Display, with Last Problem saying why a command didn't work. The Heater Timer, the Earliest On–Latest Off window and blocking commands while the Display is unreadable are still to come. The region map and camera window are still provisional, measured on phone photos, so the readings and the climate entity mean nothing until they're tuned through the mount. On every push, CI runs the tests and validates and compiles the firmware.
 
 ## Where things live
 
@@ -13,7 +13,7 @@ The design is decided and the build is under way. The firmware targets the ESP32
 - **Architecture decisions:** [`docs/adr/`](docs/adr/).
 - **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg).
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
-- **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder and stabiliser, with their host tests in [`test/`](test/), and the ESPHome code that feeds them camera frames. The region map is in `heater-cam.yaml`.
+- **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder, stabiliser and Heater controller, with their host tests (and a simulated heater) in [`test/`](test/), and the ESPHome code that connects them to the camera, IR and entities. The region map is in `heater-cam.yaml`.
 - **Bench IR check:** [`bench-ir.yaml`](bench-ir.yaml), `heater-cam.yaml` plus the EK8477 receiver for reading IR codes back. A bench tool, not firmware.
 - **Early build log:** [`PLAN.md`](PLAN.md) (superseded).
 
@@ -24,6 +24,8 @@ make test   # needs make and g++
 ```
 
 ## Setup
+
+The climate entity reports in °F, which Home Assistant needs 2026.11 or later to understand.
 
 ```bash
 pip install esphome

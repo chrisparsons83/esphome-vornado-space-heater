@@ -1,18 +1,24 @@
 #pragma once
 
-// The ESPHome side of the component: camera frames in, entities out. The logic
-// lives in the parts that don't need ESPHome.
+// The ESPHome side of the component: camera frames and climate calls in, IR
+// presses and entities out. The logic lives in the parts that don't need
+// ESPHome.
 
 #include <memory>
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/button/button.h"
 #include "esphome/components/camera/camera.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
 
 #include "display_decoder.h"
 #include "display_stabiliser.h"
+#include "heater_controller.h"
 #include "jpeg_grayscale.h"
+#include "vornado_climate.h"
 
 namespace esphome {
 namespace vornado_heater {
@@ -22,9 +28,20 @@ class VornadoHeater : public Component, public camera::CameraListener {
   SUB_BINARY_SENSOR(display_readable)
   SUB_SENSOR(display_temperature)
   SUB_SENSOR(heater_timer)
+  SUB_TEXT_SENSOR(last_problem)
+  SUB_BUTTON(power)
+  SUB_BUTTON(mode)
+  SUB_BUTTON(up)
+  SUB_BUTTON(down)
 
  public:
   void set_region_map(const RegionMap &region_map) { this->region_map_ = region_map; }
+  void set_time(time::RealTimeClock *time) { this->time_ = time; }
+  void set_climate(VornadoClimate *climate) { this->climate_ = climate; }
+  void set_shed_sensor_temperature_sensor(sensor::Sensor *sensor) { this->shed_sensor_temperature_sensor_ = sensor; }
+
+  // A call to the climate entity
+  void control(const ClimateCommand &command);
 
   void setup() override;
   void loop() override;
@@ -37,10 +54,17 @@ class VornadoHeater : public Component, public camera::CameraListener {
  protected:
   void read_frame_(camera::CameraImage &image, uint32_t now);
   void publish_(const DisplayChanges &changes);
+  void update_clock_();
+  void press_(Button button);
+  void report_problem_();
 
   RegionMap region_map_{};
   JpegGrayscaleDecoder jpeg_decoder_;
   DisplayStabiliser stabiliser_;
+  HeaterController controller_;
+  time::RealTimeClock *time_{nullptr};
+  VornadoClimate *climate_{nullptr};
+  sensor::Sensor *shed_sensor_temperature_sensor_{nullptr};
   // The frame waiting to be read. The camera can't take another until it's let go.
   std::shared_ptr<camera::CameraImage> image_;
 };

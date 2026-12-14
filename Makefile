@@ -6,7 +6,7 @@ CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -g
 CPPFLAGS := -Icomponents/vornado_heater -isystem test/vendor
 
 # Listed by name: ESPHome glue added to the component can't build on the host
-PURE_SRCS := $(addprefix components/vornado_heater/,display_decoder.cpp display_stabiliser.cpp)
+PURE_SRCS := $(addprefix components/vornado_heater/,display_decoder.cpp display_stabiliser.cpp heater_controller.cpp)
 TEST_SRCS := $(wildcard test/*.cpp)
 HEADERS := $(wildcard components/vornado_heater/*.h test/*.h)
 

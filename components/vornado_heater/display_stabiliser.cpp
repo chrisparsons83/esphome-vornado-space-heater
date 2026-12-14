@@ -5,11 +5,11 @@ namespace vornado_heater {
 
 DisplayChanges DisplayStabiliser::add_frame(const DisplayReading &reading, uint32_t now_ms) {
   // Unsigned subtraction stays right when the clock wraps
-  const bool matches =
+  matched_ =
       reading.readable && previous_reading_ == reading && now_ms - previous_reading_ms_ < UNREADABLE_AFTER_MS;
   previous_reading_ = reading;
   previous_reading_ms_ = now_ms;
-  if (!matches)
+  if (!matched_)
     return {};
   matched_ms_ = now_ms;
 
