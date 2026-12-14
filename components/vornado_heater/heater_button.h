@@ -7,7 +7,7 @@ namespace esphome {
 namespace vornado_heater {
 
 // UP and DOWN are + and −
-enum class Button { POWER, MODE, UP, DOWN };
+enum class Button { POWER, MODE, UP, DOWN, TIMER };
 
 }  // namespace vornado_heater
 }  // namespace esphome

@@ -86,7 +86,8 @@ inline Rig off_rig() {
   return rig;
 }
 
-// The Heater turned on by a person, in this Mode at this Set Temperature
+// The Heater turned on by a person, in this Mode at this Set Temperature, with a
+// Heater Timer of their own, so the device leaves it alone
 inline Rig on_rig(Mode mode = Mode::LOW_HEAT, int set_temperature = 68) {
   Rig rig;
   rig.heater.press_at_heater(Button::POWER, 0);
@@ -94,7 +95,11 @@ inline Rig on_rig(Mode mode = Mode::LOW_HEAT, int set_temperature = 68) {
     rig.heater.press_at_heater(rig.heater.set_temperature() < set_temperature ? Button::UP : Button::DOWN, 0);
   while (rig.heater.mode() != mode)
     rig.heater.press_at_heater(Button::MODE, 0);
-  rig.run(3000);
+  rig.heater.press_at_heater(Button::TIMER, 0);
+  for (int hour = 0; hour < 8; hour++)
+    rig.heater.press_at_heater(Button::UP, 0);
+  // Long enough for it to lock in
+  rig.run(8000);
   return rig;
 }
 

@@ -52,7 +52,7 @@ TEST_CASE("The last Set Temperature read stays as the target while off") {
 // Reaching a target
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Off to heat, High Heat, 72: Power, then Mode, then Set Temperature") {
+TEST_CASE("Off to heat, High Heat, 72: Power, then the Heater Timer, then Mode, then Set Temperature") {
   Rig rig = off_rig();
   rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
   rig.settle();
@@ -63,7 +63,12 @@ TEST_CASE("Off to heat, High Heat, 72: Power, then Mode, then Set Temperature") 
   std::vector<Button> buttons;
   for (const auto &press : rig.heater.sent())
     buttons.push_back(press.button);
-  CHECK(buttons == std::vector<Button>{Button::POWER, Button::MODE, Button::UP, Button::UP, Button::UP, Button::UP});
+  // 10 h from 07:00 to Latest Off
+  std::vector<Button> expected{Button::POWER, Button::TIMER};
+  expected.insert(expected.end(), 10, Button::UP);
+  expected.push_back(Button::MODE);
+  expected.insert(expected.end(), 4, Button::UP);
+  CHECK(buttons == expected);
   CHECK(rig.problems.empty());
   CHECK(rig.shown().target_temperature == 72);
 }
@@ -112,7 +117,8 @@ TEST_CASE("Heat with no preset keeps the Mode the Heater restores") {
   rig.settle();
   CHECK(rig.heater.on());
   CHECK(rig.heater.mode() == Mode::LOW_HEAT);
-  CHECK(rig.heater.sent().size() == 1);
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.heater.presses(Button::MODE) == 0);
 }
 
 TEST_CASE("Heat with no preset from Fan Only returns to the last heat Mode") {
@@ -209,11 +215,11 @@ TEST_CASE("The target is reached wherever a command falls between frames") {
     rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
     rig.settle();
     CHECK(rig.heater.set_temperature() == 72);
-    CHECK(rig.heater.sent().size() == 6);
+    CHECK(rig.heater.sent().size() == 17);
     rig.command(set_hvac(HvacMode::OFF));
     rig.settle();
     CHECK_FALSE(rig.heater.on());
-    CHECK(rig.heater.sent().size() == 7);
+    CHECK(rig.heater.sent().size() == 18);
     CHECK(rig.problems.empty());
   }
 }
@@ -227,7 +233,7 @@ TEST_CASE("The target is reached while the millisecond clock wraps") {
   rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 90});
   rig.settle();
   CHECK(rig.heater.set_temperature() == 90);
-  CHECK(rig.heater.sent().size() == 24);
+  CHECK(rig.heater.sent().size() == 35);
   CHECK(rig.problems.empty());
 }
 
@@ -315,8 +321,8 @@ TEST_CASE("A turn-on that stops at the Mode step says so") {
   rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
   rig.settle();
   CHECK(rig.problems == std::vector<std::string>{"Turn-on abandoned: Mode not confirmed (07:00)"});
-  // Nothing after the step that failed
-  CHECK(rig.heater.presses(Button::UP) == 0);
+  // Nothing after the step that failed: only the Heater Timer's + presses
+  CHECK(rig.heater.presses(Button::UP) == 10);
   CHECK(rig.shown().preset == Mode::LOW_HEAT);
 }
 
@@ -334,7 +340,7 @@ TEST_CASE("Asking for heat again after the Heater has come on is still the same 
   Rig rig = off_rig();
   rig.heater.drop_next(Button::MODE, 100);
   rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, {}});
-  rig.run(10000);  // the third Mode press is on its way
+  rig.run(20000);  // the third Mode press is on its way
   REQUIRE(rig.heater.presses(Button::MODE) == 3);
   rig.command(set_hvac(HvacMode::HEAT));
   rig.settle();
@@ -352,12 +358,12 @@ TEST_CASE("An abandoned command is never picked up again") {
 }
 
 TEST_CASE("Last Problem says when the clock isn't known") {
-  Rig rig = off_rig();
+  Rig rig = on_rig();
   rig.controller.set_clock({});
   rig.heater.drop_next(Button::POWER, 100);
-  rig.command(set_hvac(HvacMode::HEAT));
+  rig.command(set_hvac(HvacMode::OFF));
   rig.settle();
-  CHECK(rig.problems == std::vector<std::string>{"Turn-on abandoned: Power not confirmed (time unknown)"});
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Power not confirmed (time unknown)"});
 }
 
 // ---------------------------------------------------------------------------
@@ -381,7 +387,8 @@ TEST_CASE("A turn-on during the countdown waits for the Off to be confirmed") {
   rig.command(set_hvac(HvacMode::HEAT));
   rig.settle();
   CHECK(rig.heater.on());
-  REQUIRE(rig.heater.sent().size() == 2);
+  REQUIRE(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.heater.sent()[1].button == Button::POWER);
   CHECK(rig.heater.sent()[1].ms - rig.heater.sent()[0].ms >= 12000);
   CHECK(rig.problems.empty());
 }
@@ -594,5 +601,413 @@ TEST_CASE("Off or Fan Only sent with a temperature ignores the temperature") {
   rig.settle();
   CHECK_FALSE(rig.heater.on());
   CHECK(rig.heater.presses(Button::UP) == 0);
+  CHECK(rig.problems.empty());
+}
+
+// ---------------------------------------------------------------------------
+// The Heater Timer on a remote turn-on
+// ---------------------------------------------------------------------------
+
+static void at(Rig &rig, int hour, int minute) { rig.controller.set_clock(hour * 60 + minute); }
+
+// Off, at this time of day
+static Rig off_rig_at(int hour, int minute) {
+  Rig rig = off_rig();
+  rig.controller.set_clock(hour * 60 + minute);
+  return rig;
+}
+
+TEST_CASE("A turn-on at 07:15 with Latest Off 17:00 sets a 9 h Heater Timer and confirms it") {
+  Rig rig = off_rig_at(7, 15);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 9);
+  CHECK(rig.stabiliser.reading()->heater_timer == 9);
+  CHECK(rig.heater.presses(Button::TIMER) == 1);
+  CHECK(rig.heater.presses(Button::UP) == 9);
+  CHECK(rig.heater.set_temperature() == 68);
+  CHECK(rig.problems.empty());
+  // Once confirmed, nothing more is sent
+  const size_t sent = rig.heater.sent().size();
+  rig.run(600000);
+  CHECK(rig.heater.sent().size() == sent);
+}
+
+static const char *const TIMER_NOT_SET = "Turned off: Heater Timer could not be set (07:00)";
+
+TEST_CASE("A Heater Timer that can't be confirmed after 2 retries switches the Heater off") {
+  Rig rig = off_rig();
+  // The Timer is started, but no + ever arrives to set it
+  rig.heater.drop_next(Button::UP, 100);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::TIMER) == 3);
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK(rig.problems == std::vector<std::string>{TIMER_NOT_SET});
+}
+
+TEST_CASE("A lost Timer press leaves the Set Temperature as it was") {
+  Rig rig = off_rig();
+  // So the + presses raise the Set Temperature instead
+  rig.heater.drop_next(Button::TIMER, 100);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.set_temperature() == 68);
+  CHECK(rig.problems == std::vector<std::string>{TIMER_NOT_SET});
+}
+
+TEST_CASE("A lost Timer press leaves the Set Temperature as it was, whatever was asked for") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::TIMER, 100);
+  rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  // Not left high for the next turn-on to restore
+  CHECK(rig.heater.set_temperature() == 68);
+}
+
+TEST_CASE("A Heater Timer set too short is cancelled and set again") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::UP);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.timer(rig.now) == 10);
+  // Set, cancel, set
+  CHECK(rig.heater.presses(Button::TIMER) == 3);
+  CHECK(rig.heater.set_temperature() == 68);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A turn-off while the Heater Timer is being set is sent at once") {
+  Rig rig = off_rig();
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.run(2500);
+  REQUIRE(rig.heater.presses(Button::TIMER) == 1);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(100);
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::TIMER) == 1);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("Heat asked for while the device is switching off for want of a Heater Timer tries again") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::UP, 100);
+  rig.command(set_hvac(HvacMode::HEAT));
+  while (rig.problems.empty())
+    rig.run(100);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  // It never runs without its Heater Timer
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("A Display not read while the Heater Timer is being set is waited for, not pressed at blind") {
+  Rig rig = off_rig();
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.run(2500);
+  REQUIRE(rig.heater.presses(Button::TIMER) == 1);
+  rig.camera = false;
+  rig.settle();
+  CHECK(rig.heater.presses(Button::TIMER) == 1);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-on abandoned: Display not read (07:00)"});
+  rig.camera = true;
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 10);
+}
+
+// ---------------------------------------------------------------------------
+// Off at Latest Off
+// ---------------------------------------------------------------------------
+
+// Turned on by Home Assistant at 07:15, and settled
+static Rig heating_rig() {
+  Rig rig = off_rig_at(7, 15);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  return rig;
+}
+
+TEST_CASE("Off is sent at Latest Off, and not before") {
+  Rig rig = heating_rig();
+  at(rig, 16, 59);
+  rig.settle();
+  CHECK(rig.heater.on());
+  at(rig, 17, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  // It's what was meant to happen
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A Latest Off changed in Home Assistant is the one acted on") {
+  Rig rig = heating_rig();
+  rig.controller.set_latest_off(12 * 60 + 30);
+  at(rig, 12, 30);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("The Off at Latest Off takes over from a command in progress") {
+  Rig rig = heating_rig();
+  at(rig, 16, 59);
+  rig.command(set_temperature(90));
+  rig.run(1000);
+  at(rig, 17, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("The Off at Latest Off is retried, then abandoned for good") {
+  Rig rig = heating_rig();
+  rig.heater.drop_next(Button::POWER, 100);
+  at(rig, 17, 0);
+  rig.run(300000);
+  CHECK(rig.heater.presses(Button::POWER) == 4);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Power not confirmed (17:00)"});
+}
+
+TEST_CASE("A change at the Heater doesn't stop the Off at Latest Off") {
+  Rig rig = heating_rig();
+  at(rig, 17, 0);
+  rig.heater.drop_next(Button::POWER);
+  rig.run(12000);
+  REQUIRE(rig.heater.presses(Button::POWER) == 2);
+  rig.heater.press_at_heater(Button::MODE, rig.now);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A Heater switched off just before Latest Off isn't toggled back on") {
+  // By a person, and by its own Heater Timer: either way the countdown is still lit
+  Rig rig = heating_rig();
+  at(rig, 16, 59);
+  rig.run(3000);
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  at(rig, 17, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.problems.empty());
+}
+
+// ---------------------------------------------------------------------------
+// Turn-ons at the Heater
+// ---------------------------------------------------------------------------
+
+TEST_CASE("A turn-on at the Heater outside the window is switched off") {
+  struct Time {
+    int hour, minute;
+    const char *shown;
+  };
+  for (const Time time : {Time{5, 59, "05:59"}, Time{17, 0, "17:00"}, Time{23, 30, "23:30"}}) {
+    CAPTURE(time.shown);
+    Rig rig = off_rig_at(time.hour, time.minute);
+    rig.heater.press_at_heater(Button::POWER, rig.now);
+    rig.settle();
+    CHECK_FALSE(rig.heater.on());
+    CHECK(rig.heater.presses(Button::POWER) == 1);
+    CHECK(rig.heater.presses(Button::TIMER) == 0);
+    CHECK(rig.problems == std::vector<std::string>{
+                              std::string("Turned off: turned on at the Heater outside the window (") + time.shown +
+                              ")"});
+  }
+}
+
+TEST_CASE("The window starts at the Earliest On set in Home Assistant") {
+  Rig rig = off_rig_at(7, 0);
+  rig.controller.set_earliest_on(8 * 60);
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("A turn-on at the Heater inside the window gets a Heater Timer up to Latest Off") {
+  Rig rig = off_rig_at(13, 30);
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.timer(rig.now) == 3);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A Heater Timer set by a person is left alone") {
+  Rig rig = off_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.run(4000);
+  // Set a few seconds after turning on
+  rig.heater.press_at_heater(Button::TIMER, rig.now);
+  for (int i = 0; i < 2; i++) {
+    rig.run(2000);
+    rig.heater.press_at_heater(Button::UP, rig.now);
+  }
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 2);
+  CHECK(rig.heater.sent().empty());
+}
+
+TEST_CASE("A Heater Timer isn't topped up once it has been set") {
+  Rig rig = off_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  REQUIRE(rig.heater.timer(rig.now) == 10);
+  // Cancelled by a person later on
+  rig.heater.press_at_heater(Button::TIMER, rig.now);
+  rig.settle();
+  CHECK_FALSE(rig.heater.timer(rig.now).has_value());
+}
+
+TEST_CASE("In the last hour, a turn-on at the Heater gets the shortest Heater Timer there is") {
+  Rig rig = off_rig_at(16, 30);
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 1);
+}
+
+TEST_CASE("A Heater that can't be given a Heater Timer at the Heater is switched off") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::UP, 100);
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.run(200000);
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.problems == std::vector<std::string>{TIMER_NOT_SET});
+}
+
+TEST_CASE("Switching off for want of a Heater Timer is retried, then abandoned for good") {
+  Rig rig = off_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.heater.drop_next(Button::UP, 100);
+  rig.heater.drop_next(Button::POWER, 100);
+  rig.run(400000);
+  CHECK(rig.heater.presses(Button::TIMER) == 3);
+  CHECK(rig.heater.presses(Button::POWER) == 3);
+  CHECK(rig.problems == std::vector<std::string>{TIMER_NOT_SET, "Turn-off abandoned: Power not confirmed (07:00)"});
+}
+
+// ---------------------------------------------------------------------------
+// Refused turn-ons
+// ---------------------------------------------------------------------------
+
+// A turn-on from Home Assistant that sends nothing and leaves the entity off
+static void check_refused(Rig &rig, const std::string &problem) {
+  rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK(rig.problems == std::vector<std::string>{problem});
+}
+
+TEST_CASE("A turn-on before Earliest On is refused") {
+  Rig rig = off_rig_at(5, 59);
+  check_refused(rig, "Turn-on refused: before Earliest On (05:59)");
+}
+
+TEST_CASE("A turn-on after Latest Off is refused") {
+  Rig rig = off_rig_at(17, 0);
+  check_refused(rig, "Turn-on refused: after Latest Off (17:00)");
+}
+
+TEST_CASE("A turn-on within 1 h of Latest Off is refused") {
+  Rig rig = off_rig_at(16, 1);
+  check_refused(rig, "Turn-on refused: less than 1 h before Latest Off (16:01)");
+}
+
+TEST_CASE("Fan Only is a turn-on like any other") {
+  Rig rig = off_rig_at(18, 0);
+  rig.command(set_hvac(HvacMode::FAN_ONLY));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems == std::vector<std::string>{"Turn-on refused: after Latest Off (18:00)"});
+}
+
+TEST_CASE("A turn-on is allowed at Earliest On, and 1 h before Latest Off") {
+  for (const int minute : {6 * 60, 16 * 60}) {
+    CAPTURE(minute);
+    Rig rig = off_rig_at(0, minute);
+    rig.command(set_hvac(HvacMode::HEAT));
+    rig.settle();
+    CHECK(rig.heater.on());
+    CHECK(rig.problems.empty());
+  }
+}
+
+TEST_CASE("No Heater Timer is set for more than 12 h") {
+  Rig rig = off_rig_at(7, 0);
+  rig.controller.set_latest_off(23 * 60);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 12);
+}
+
+TEST_CASE("A turn-on before the clock has synced is refused") {
+  Rig rig = off_rig();
+  rig.controller.set_clock({});
+  check_refused(rig, "Turn-on refused: Clock not synced (time unknown)");
+}
+
+TEST_CASE("The Display is followed before the clock syncs, and the window holds once it has") {
+  Rig rig = off_rig();
+  rig.controller.set_clock({});
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  CHECK(rig.heater.sent().empty());
+  at(rig, 20, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.problems ==
+        std::vector<std::string>{"Turned off: turned on at the Heater outside the window (20:00)"});
+}
+
+TEST_CASE("A Heater turned on at the Heater before the clock syncs gets its Heater Timer once it has") {
+  Rig rig = off_rig();
+  rig.controller.set_clock({});
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  at(rig, 9, 0);
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 8);
+}
+
+TEST_CASE("A turn-on during an Off's countdown is still refused after Latest Off") {
+  Rig rig = heating_rig();
+  at(rig, 17, 30);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(2000);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-on refused: after Latest Off (17:30)"});
+}
+
+TEST_CASE("A turn-on still waiting to be sent at Latest Off is refused") {
+  Rig rig = heating_rig();
+  at(rig, 15, 0);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(2000);
+  rig.command(set_hvac(HvacMode::HEAT));
+  at(rig, 17, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-on refused: after Latest Off (17:00)"});
+}
+
+TEST_CASE("Turn-off is never refused") {
+  Rig rig = on_rig();
+  rig.controller.set_clock({});
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
   CHECK(rig.problems.empty());
 }

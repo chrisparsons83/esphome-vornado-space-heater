@@ -9,7 +9,7 @@ from . import CONF_VORNADO_HEATER_ID, VornadoHeater, vornado_heater_ns
 
 CONF_SHED_SENSOR_TEMPERATURE = "shed_sensor_temperature"
 # The Heater's remote buttons the controller presses
-BUTTONS = ("power", "mode", "up", "down")
+BUTTONS = ("power", "mode", "up", "down", "timer")
 
 VornadoClimate = vornado_heater_ns.class_("VornadoClimate", climate.Climate)
 

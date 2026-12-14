@@ -48,6 +48,8 @@ static const char *button_name(Button button) {
       return "+";
     case Button::DOWN:
       return "-";
+    case Button::TIMER:
+      return "Timer";
   }
   return "?";
 }
@@ -56,7 +58,7 @@ void VornadoHeater::setup() {
   camera::Camera::instance()->add_listener(this);
   this->set_interval(FRAME_INTERVAL_MS, [this]() {
     camera::Camera::instance()->request_image(FRAME_REQUESTER);
-    this->update_clock_();
+    this->update_times_();
   });
   if (this->shed_sensor_temperature_sensor_ != nullptr) {
     this->shed_sensor_temperature_sensor_->add_on_state_callback(
@@ -99,17 +101,22 @@ void VornadoHeater::loop() {
 }
 
 void VornadoHeater::control(const ClimateCommand &command) {
-  this->update_clock_();
+  this->update_times_();
   this->controller_.command(command);
   this->report_problem_();
 }
 
-void VornadoHeater::update_clock_() {
+static int minute_of_day(const datetime::TimeEntity &time) { return time.hour * 60 + time.minute; }
+
+void VornadoHeater::update_times_() {
+  // Restored or default by now: they're set up before this component
+  this->controller_.set_earliest_on(minute_of_day(*this->earliest_on_));
+  this->controller_.set_latest_off(minute_of_day(*this->latest_off_));
   const auto time = this->time_->now();
-  std::optional<int> minute_of_day;
+  std::optional<int> now;
   if (time.is_valid())
-    minute_of_day = time.hour * 60 + time.minute;
-  this->controller_.set_clock(minute_of_day);
+    now = time.hour * 60 + time.minute;
+  this->controller_.set_clock(now);
 }
 
 // Through the raw IR buttons, which hold the Pronto codes
@@ -118,7 +125,8 @@ void VornadoHeater::press_(Button button) {
   button::Button *ir = button == Button::POWER  ? this->power_button_
                        : button == Button::MODE ? this->mode_button_
                        : button == Button::UP   ? this->up_button_
-                                                : this->down_button_;
+                       : button == Button::DOWN ? this->down_button_
+                                                : this->timer_button_;
   if (ir != nullptr)
     ir->press();
 }
