@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and untested raw IR buttons. It hasn't been flashed to the new board yet, and it doesn't read the Display yet. CI validates and compiles it on every push.
+The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater, but it doesn't read the Display yet. CI validates and compiles it on every push.
 
 ## Where things live
 
@@ -13,6 +13,7 @@ The design is decided and the build is under way. The firmware targets the ESP32
 - **Architecture decisions:** [`docs/adr/`](docs/adr/).
 - **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg).
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
+- **Bench IR check:** [`bench-ir.yaml`](bench-ir.yaml), `heater-cam.yaml` plus the EK8477 receiver for reading IR codes back. A bench tool, not firmware.
 - **Early build log:** [`PLAN.md`](PLAN.md) (superseded).
 
 ## Setup

@@ -12,5 +12,7 @@ secrets.yaml
 Thumbs.db
 node_modules
 
-# Editor swap files (one can hold secrets.yaml)
+# Editor swap and backup files (one can hold secrets.yaml)
 *.swp
+*.swo
+*~
