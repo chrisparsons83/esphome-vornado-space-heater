@@ -41,8 +41,9 @@ void HeaterController::command(const ClimateCommand &command) {
     target.preset = command.preset;
   if (command.temperature && heats)
     target.temperature = std::clamp(*command.temperature, MIN_TEMPERATURE, MAX_TEMPERATURE);
+  // failures_ is kept: a call that adds to a command doesn't give a failing step
+  // more retries
   this->target_ = target;
-  this->failures_ = 0;
   // Stop a burst short: what's left of it is worked out again from the Display
   if (this->step_ && this->step_->button != Button::POWER)
     this->step_->unsent = 0;
@@ -97,9 +98,12 @@ bool HeaterController::explains_(const DisplayReading &reading) {
     if (!before.lit)
       return true;
     // Lit again after blanking is someone turning it back on
-    if (!reading.lit)
+    if (!reading.lit) {
       step.blanked = true;
-    return !reading.lit || !step.blanked;
+      return true;
+    }
+    // The countdown shows what was there: anything else was done at the Heater
+    return !step.blanked && reading.mode == before.mode && reading.set_temperature == before.set_temperature;
   }
   if (!reading.lit)
     return false;

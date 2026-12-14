@@ -296,6 +296,19 @@ TEST_CASE("Temperature change is abandoned after 2 retries") {
   CHECK(rig.shown().target_temperature == 68);
 }
 
+TEST_CASE("Calls made while a step is failing don't put off its abandonment") {
+  Rig rig = on_rig(Mode::LOW_HEAT);
+  rig.heater.drop_next(Button::MODE, 100);
+  rig.command(set_preset(Mode::HIGH_HEAT));
+  for (int i = 0; i < 4; i++) {
+    rig.run(2000);
+    rig.command(set_preset(Mode::HIGH_HEAT));
+  }
+  rig.settle();
+  CHECK(rig.heater.presses(Button::MODE) == 3);
+  CHECK(rig.problems == std::vector<std::string>{"Mode change abandoned: Mode not confirmed (07:00)"});
+}
+
 TEST_CASE("A turn-on that stops at the Mode step says so") {
   Rig rig = off_rig();
   rig.heater.drop_next(Button::MODE, 100);
@@ -473,6 +486,20 @@ TEST_CASE("A Set Temperature changed at the Heater during a Mode step ends the c
   rig.settle();
   CHECK(rig.heater.presses(Button::MODE) == 1);
   CHECK(rig.problems == std::vector<std::string>{"Mode change abandoned: Display changed at the Heater (07:00)"});
+}
+
+TEST_CASE("A Mode changed at the Heater during an Off's countdown ends the command") {
+  Rig rig = on_rig(Mode::LOW_HEAT);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(3000);
+  // Turned back on, then a different Mode, before the countdown is over
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.heater.press_at_heater(Button::MODE, rig.now);
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display changed at the Heater (07:00)"});
+  CHECK(rig.shown().preset == Mode::HIGH_HEAT);
 }
 
 TEST_CASE("Turned back on at the Heater after our Off blanked the Display") {
