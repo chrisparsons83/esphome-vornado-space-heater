@@ -20,6 +20,10 @@ _Avoid_: Room Temperature (for this reading specifically)
 
 **Heater Timer**: The Heater's own auto-off countdown, 1 to 12 hours, shown on the Display. It can only turn the Heater off, never on. Always set on a remote turn-on, so the Heater shuts itself off even if Home Assistant or WiFi fails.
 
+**Latest Off**: The time of day by which the Heater must be off. Every remote turn-on sets the Heater Timer to run out no later than Latest Off, and the controller also switches the Heater off at Latest Off itself.
+
+**Earliest On**: The time of day before which the Heater may not run. Together with Latest Off it bounds the window in which the Heater may be on. Outside that window, turn-ons are refused, and the controller switches the Heater off if something else turns it on.
+
 **Heater State**: What Home Assistant must know to stay in sync: on/off, Set Temperature, Mode, and Heater Timer, as read from the Display rather than assumed from commands sent.
 
 **In Sync**: Home Assistant's view of the Heater State matches the Display, including after changes made at the Heater or with its physical remote.
