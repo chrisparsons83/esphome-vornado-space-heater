@@ -1,7 +1,8 @@
 #pragma once
 
 // Provisional region map for the 320x200 crops of the phone photos in fixtures/.
-// Mount snapshots and a tuned map replace both (#22).
+// heater-cam.yaml starts from the same numbers. Mount snapshots and a tuned map
+// replace all of them (#22).
 
 #include "display_decoder.h"
 

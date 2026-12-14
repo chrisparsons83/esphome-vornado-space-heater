@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater, but it doesn't read the Display yet. The Display decoder is written and tested on a computer against phone photos; it isn't wired into the firmware yet. On every push, CI runs the tests and validates and compiles the firmware.
+The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater. It now reads the Display about once a second and publishes Display lit, Display readable, Display Temperature and Heater Timer. The region map and camera window are still provisional, measured on phone photos, so those readings mean nothing until they're tuned through the mount. On every push, CI runs the tests and validates and compiles the firmware.
 
 ## Where things live
 
@@ -13,7 +13,7 @@ The design is decided and the build is under way. The firmware targets the ESP32
 - **Architecture decisions:** [`docs/adr/`](docs/adr/).
 - **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg).
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
-- **Display decoder:** [`components/vornado_heater/`](components/vornado_heater/), with its host tests in [`test/`](test/).
+- **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder and stabiliser, with their host tests in [`test/`](test/), and the ESPHome code that feeds them camera frames. The region map is in `heater-cam.yaml`.
 - **Bench IR check:** [`bench-ir.yaml`](bench-ir.yaml), `heater-cam.yaml` plus the EK8477 receiver for reading IR codes back. A bench tool, not firmware.
 - **Early build log:** [`PLAN.md`](PLAN.md) (superseded).
 
