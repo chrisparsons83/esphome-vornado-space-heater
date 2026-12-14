@@ -74,7 +74,7 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
   const auto &after = this->stabiliser_.reading();
   // Logs Mode and Set Temperature too, which have no entity of their own. -1 is none.
   if (after && !(before == after)) {
-    ESP_LOGD(TAG, "Display: lit %s, temperature %d, Set Temperature %d, Mode %s, Heater Timer %d", YESNO(after->lit),
+    ESP_LOGD(TAG, "Display: lit %s, Display Temperature %d, Set Temperature %d, Mode %s, Heater Timer %d", YESNO(after->lit),
              after->display_temperature.value_or(-1), after->set_temperature.value_or(-1), mode_name(after->mode),
              after->heater_timer.value_or(-1));
   }
@@ -83,8 +83,8 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
 
 void VornadoHeater::publish_(const DisplayChanges &changes) {
   const auto &reading = this->stabiliser_.reading();
+  const bool readable = this->stabiliser_.readable() == true;
   if (changes.readable) {
-    const bool readable = *this->stabiliser_.readable();
     if (!readable)
       ESP_LOGW(TAG, "The Display can't be read");
     if (this->display_readable_binary_sensor_ != nullptr)
@@ -92,10 +92,11 @@ void VornadoHeater::publish_(const DisplayChanges &changes) {
   }
   if (changes.lit && this->display_lit_binary_sensor_ != nullptr)
     this->display_lit_binary_sensor_->publish_state(reading->lit);
+  // Unknown while the Display can't be read, rather than stale values shown as current
   if (changes.display_temperature && this->display_temperature_sensor_ != nullptr)
-    this->display_temperature_sensor_->publish_state(to_state(reading->display_temperature));
+    this->display_temperature_sensor_->publish_state(readable ? to_state(reading->display_temperature) : NAN);
   if (changes.heater_timer && this->heater_timer_sensor_ != nullptr)
-    this->heater_timer_sensor_->publish_state(to_state(reading->heater_timer));
+    this->heater_timer_sensor_->publish_state(readable ? to_state(reading->heater_timer) : NAN);
 }
 
 }  // namespace vornado_heater

@@ -103,9 +103,11 @@ TEST_CASE("Display readable goes false after 10 s without 2 matching reads") {
   const DisplayChanges changes = stabiliser.tick(12000);
   CHECK(changes.readable);
   CHECK_FALSE(changes.lit);
-  CHECK_FALSE(changes.display_temperature);
+  // Display Temperature and Heater Timer turn unknown
+  CHECK(changes.display_temperature);
+  CHECK(changes.heater_timer);
   CHECK(stabiliser.readable() == false);
-  // The last values read are kept
+  // The last values read are kept for Mode and Set Temperature
   CHECK(stabiliser.reading()->display_temperature == 67);
 
   CHECK_FALSE(stabiliser.tick(13000).any());
@@ -136,8 +138,19 @@ TEST_CASE("The Display is readable again once 2 frames match") {
   CHECK_FALSE(stabiliser.add_frame(lit_reading(67), 21000).any());
   const DisplayChanges changes = stabiliser.add_frame(lit_reading(67), 22000);
   CHECK(changes.readable);
-  CHECK_FALSE(changes.display_temperature);
+  CHECK_FALSE(changes.lit);
+  // Unchanged, but republished so they're no longer unknown
+  CHECK(changes.display_temperature);
+  CHECK(changes.heater_timer);
   CHECK(stabiliser.readable() == true);
+}
+
+TEST_CASE("No frames at all after boot has no values to make unknown") {
+  DisplayStabiliser stabiliser;
+  const DisplayChanges changes = stabiliser.tick(10000);
+  CHECK(changes.readable);
+  CHECK_FALSE(changes.display_temperature);
+  CHECK_FALSE(changes.heater_timer);
 }
 
 TEST_CASE("A frame from before a long gap doesn't count towards a match") {

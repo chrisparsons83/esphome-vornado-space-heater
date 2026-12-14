@@ -247,7 +247,7 @@ sensor:
       name: "Shed Humidity"
     update_interval: 60s
 
-  # Read from the Display, so unknown while it's blank
+  # Read from the Display, so unknown while it's blank or can't be read
   - platform: vornado_heater
     display_temperature:
       name: "Display Temperature"

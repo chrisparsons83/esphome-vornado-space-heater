@@ -29,7 +29,7 @@ class DisplayStabiliser {
 
   // Takes the decoder's reading of one frame. Times are milliseconds since boot
   // and may wrap.
-  DisplayChanges add_frame(const DisplayReading &frame, uint32_t now_ms);
+  DisplayChanges add_frame(const DisplayReading &reading, uint32_t now_ms);
 
   // Call often: the Display turns unreadable with time, even if frames stop
   DisplayChanges tick(uint32_t now_ms);
@@ -38,13 +38,15 @@ class DisplayStabiliser {
   std::optional<bool> readable() const { return readable_; }
 
   // The last reading that 2 frames in a row agreed on. Empty until there is one.
+  // Kept while the Display is unreadable, though Display Temperature and Heater
+  // Timer are published as unknown then.
   const std::optional<DisplayReading> &reading() const { return reading_; }
 
  private:
   std::optional<bool> readable_;
   std::optional<DisplayReading> reading_;
-  std::optional<DisplayReading> previous_frame_;
-  uint32_t previous_frame_ms_{0};
+  std::optional<DisplayReading> previous_reading_;
+  uint32_t previous_reading_ms_{0};
   // Boot, until 2 frames have matched
   uint32_t matched_ms_{0};
 };

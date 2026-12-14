@@ -74,7 +74,7 @@ CONFIG_SCHEMA = cv.Schema(
 ).extend(cv.COMPONENT_SCHEMA)
 
 
-def _struct(region):
+def _region_initializer(region):
     return cg.ArrayInitializer(*region)
 
 
@@ -84,7 +84,7 @@ def _std_array(items):
 
 
 def _digit(digit):
-    return _std_array([_struct(digit[segment]) for segment in SEGMENTS])
+    return _std_array([_region_initializer(digit[segment]) for segment in SEGMENTS])
 
 
 def _temperature(field):
@@ -96,20 +96,20 @@ def _region_map(config):
     # In the struct's order, as designated initializers must be
     return cg.StructInitializer(
         RegionMap,
-        ("backlight", _std_array([_struct(r) for r in config["backlight"]])),
+        ("backlight", _std_array([_region_initializer(r) for r in config["backlight"]])),
         ("blank_ceiling", config["blank_ceiling"]),
-        ("alignment", _std_array([_struct(r) for r in config["alignment"]])),
+        ("alignment", _std_array([_region_initializer(r) for r in config["alignment"]])),
         ("glare", config["glare"]),
         ("display_temperature", _temperature(config["display_temperature"])),
         ("set_temperature", _temperature(config["set_temperature"])),
         (
             "heater_timer_tens",
-            _std_array([_struct(timer["tens"][segment]) for segment in ("b", "c")]),
+            _std_array([_region_initializer(timer["tens"][segment]) for segment in ("b", "c")]),
         ),
         ("heater_timer_ones", _digit(timer["ones"])),
-        ("high_heat", _struct(config["high_heat"])),
-        ("low_heat", _struct(config["low_heat"])),
-        ("fan_only", _struct(config["fan_only"])),
+        ("high_heat", _region_initializer(config["high_heat"])),
+        ("low_heat", _region_initializer(config["low_heat"])),
+        ("fan_only", _region_initializer(config["fan_only"])),
     )
 
 
