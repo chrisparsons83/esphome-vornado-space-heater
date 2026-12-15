@@ -55,6 +55,7 @@ struct Rig {
         }
       }
       stabiliser.tick(now);
+      controller.set_display_readable(stabiliser.readable() == true);
       if (const auto button = controller.tick(now))
         heater.press(*button, now);
       if (const auto problem = controller.take_problem())

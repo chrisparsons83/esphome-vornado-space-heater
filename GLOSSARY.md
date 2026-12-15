@@ -7,7 +7,7 @@
 **Mode**: The Heater's heat setting: High Heat, Low Heat or Fan Only. The wavy-lines button steps Low Heat → High Heat → Fan Only, then back to Low Heat. Not a fan speed.
 _Avoid_: Fan speed, heat level
 
-**Room Temperature**: The shed's current air temperature, as Home Assistant reports it. While the Display is lit it is the Display Temperature; while the Heater is off it is the Shed Sensor Temperature. It can read falsely warm right after turn-off, which is accepted.
+**Room Temperature**: The shed's current air temperature, as Home Assistant reports it. While the Display is lit it is the Display Temperature; while the Heater is off it is the Shed Sensor Temperature, and so it is while the Display can't be read. It can read falsely warm right after turn-off, which is accepted.
 
 **Display Temperature**: The Heater's own room-temperature reading (large digits on the Display). Available only while the Display is lit.
 _Avoid_: Room Temperature (for this reading specifically)

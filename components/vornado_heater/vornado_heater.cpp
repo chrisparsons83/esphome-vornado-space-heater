@@ -90,6 +90,7 @@ void VornadoHeater::loop() {
     this->image_.reset();
   }
   this->publish_(this->stabiliser_.tick(now));
+  this->controller_.set_display_readable(this->stabiliser_.readable() == true);
 
   if (const auto button = this->controller_.tick(now))
     this->press_(*button);
