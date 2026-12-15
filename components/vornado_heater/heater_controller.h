@@ -66,6 +66,9 @@ class HeaterController {
   // Longer than the countdown: a Display that is only counting down has blanked
   // by then, and a Power press would turn the Heater back on
   static constexpr uint32_t WINDOW_OFF_AFTER_MS = 10000;
+  // Longer in the Heater Timer's last hour: one set on the hour runs out up to a
+  // minute after Latest Off, and the time it took to set
+  static constexpr uint32_t LAST_HOUR_OFF_AFTER_MS = 90000;
 
   // Calls made while a command is in progress add to it
   void command(const ClimateCommand &command);
@@ -90,12 +93,13 @@ class HeaterController {
   std::optional<ClimateState> climate_state() const;
 
   // Each new Last Problem, once. The Heater alerts blueprint matches on the
-  // wording, which keeps the three kinds apart ("time unknown" for HH:MM
+  // wording, which keeps the four kinds apart ("time unknown" for HH:MM
   // until the clock is known):
   //   "<command> abandoned: <reason> (HH:MM)"
   //   "<command> refused: <reason> (HH:MM)"
   //   "Command blocked: <reason> (HH:MM)"
-  // and, when the device switches the Heater off by itself:
+  // and, when the device switches the Heater off by itself, other than at Latest
+  // Off:
   //   "Turned off: <reason> (HH:MM)"
   std::optional<std::string> take_problem();
 
@@ -190,6 +194,8 @@ class HeaterController {
   bool unread_{false};
   // When the Display was first read lit outside the window
   std::optional<uint32_t> outside_since_ms_;
+  // The Heater Timer has gone from the Display since then
+  bool timer_gone_outside_{false};
   // This run has been in the window, or has been reported for not being
   bool run_accounted_for_{false};
   // The Off outside the window never took, so it isn't sent again

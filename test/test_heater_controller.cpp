@@ -800,6 +800,47 @@ TEST_CASE("A Heater switched off just before Latest Off isn't toggled back on") 
   CHECK(rig.problems.empty());
 }
 
+TEST_CASE("A Heater whose Heater Timer runs out around Latest Off isn't toggled back on") {
+  // Turned on this long after 07:00, its 10 h end just after 17:00
+  for (uint32_t second = 0; second < 60; second++) {
+    CAPTURE(second);
+    Rig rig = off_rig();
+    const uint32_t latest_off_ms = rig.now - second * 1000 + 10 * SimulatedHeater::HOUR_MS;
+    rig.command(set_hvac(HvacMode::HEAT));
+    rig.settle();
+    REQUIRE(rig.heater.timer(rig.now) == 10);
+    // Nothing happens during the day, so skip to its last minute
+    rig.now = latest_off_ms - 60000;
+    at(rig, 16, 59);
+    rig.run(60000);
+    at(rig, 17, 0);
+    bool went_off = false;
+    bool came_back_on = false;
+    for (int step = 0; step < 2000; step++) {
+      rig.run(100);
+      came_back_on |= went_off && rig.heater.on();
+      went_off |= !rig.heater.on();
+    }
+    CHECK(went_off);
+    CHECK_FALSE(came_back_on);
+    CHECK(rig.problems.empty());
+  }
+}
+
+TEST_CASE("Heater Timer digits that come and go don't hold up the Off at Latest Off") {
+  Rig rig = heating_rig();
+  at(rig, 17, 0);
+  DisplayReading reading = *rig.stabiliser.reading();
+  bool pressed = false;
+  for (int second = 0; second < 200 && !pressed; second++) {
+    rig.now += 1000;
+    reading.heater_timer = second / 5 % 2 == 0 ? std::optional<int>(1) : std::nullopt;
+    rig.controller.on_reading(reading, rig.now);
+    pressed = rig.controller.tick(rig.now) == Button::POWER;
+  }
+  CHECK(pressed);
+}
+
 // ---------------------------------------------------------------------------
 // Turn-ons at the Heater
 // ---------------------------------------------------------------------------

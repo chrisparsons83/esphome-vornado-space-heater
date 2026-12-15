@@ -112,6 +112,14 @@ void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms
     this->timer_due_.reset();
   this->unread_ = false;
 
+  // It may have run out, so a countdown may have just started. Only once, so
+  // digits that come and go can't put the Off off for good.
+  if (this->outside_since_ms_ && !this->timer_gone_outside_ && this->reading_->heater_timer &&
+      !reading.heater_timer) {
+    this->timer_gone_outside_ = true;
+    this->outside_since_ms_ = now_ms;
+  }
+
   if (this->timer_due_ && !this->timer_due_->settled) {
     TimerDue &due = *this->timer_due_;
     if (reading.heater_timer != due.shown) {
@@ -171,6 +179,7 @@ void HeaterController::enforce_window_(uint32_t now_ms) {
     this->run_accounted_for_ = false;
   if (!lit || !this->minute_of_day_ || this->in_window_()) {
     this->outside_since_ms_.reset();
+    this->timer_gone_outside_ = false;
     this->window_off_failed_ = false;
     if (lit && this->in_window_()) {
       this->run_accounted_for_ = true;
@@ -184,7 +193,9 @@ void HeaterController::enforce_window_(uint32_t now_ms) {
   if (!this->outside_since_ms_)
     this->outside_since_ms_ = now_ms;
   const bool turning_off = this->target_ && this->target_->hvac_mode == HvacMode::OFF;
-  if (turning_off || this->window_off_failed_ || now_ms - *this->outside_since_ms_ < WINDOW_OFF_AFTER_MS)
+  const uint32_t off_after_ms =
+      this->reading_->heater_timer == 1 ? LAST_HOUR_OFF_AFTER_MS : WINDOW_OFF_AFTER_MS;
+  if (turning_off || this->window_off_failed_ || now_ms - *this->outside_since_ms_ < off_after_ms)
     return;
   // A run that was in the window has only reached Latest Off
   this->switch_off_(OwnOff::OUTSIDE_WINDOW, this->run_accounted_for_
