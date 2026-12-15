@@ -1,0 +1,12 @@
+extends: default
+
+rules:
+  # Home Assistant blueprints and ESPHome configs don't start with ---
+  document-start: disable
+  # Long descriptions and templates read better on one line
+  line-length:
+    max: 120
+    allow-non-breakable-inline-mappings: true
+  # Keys like `on:` are not booleans here
+  truthy:
+    check-keys: false

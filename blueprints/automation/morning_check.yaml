@@ -1,0 +1,221 @@
+blueprint:
+  name: Heater Morning Check
+  author: chrisparsons83
+  domain: automation
+  min_version: 2024.10.0
+  source_url: https://github.com/chrisparsons83/esphome-vornado-space-heater/blob/main/blueprints/automation/morning_check.yaml
+  description: >-
+    Turns the shed Heater on in the morning if the shed is cold.
+
+
+    At each **Check Point** time, and only then, if the Heater is off, hasn't been on yet today, and the
+    Shed Sensor Temperature is below that Check Point's threshold, it sets heat with the chosen preset and
+    Set Temperature. Leave a Check Point's time blank to disable it.
+
+
+    - If the Heater has been on at all today, by anyone, this Check Point and every later one is skipped.
+      That is read from the **Heater on today** sensor (see its input), so going unavailable then off after a
+      reboot doesn't count.
+
+    - If the Shed Sensor Temperature is unavailable or unknown, only this Check Point is skipped.
+
+    - The Earliest On to Latest Off window is not checked here: the device refuses a turn-on outside it.
+
+    - It fires and forgets. A refused or abandoned turn-on is left to the device's Last Problem and the
+      Heater alerts blueprint.
+
+
+    Temperatures are in °F, so Home Assistant should use the US customary unit system.
+  input:
+    climate_entity:
+      name: Heater
+      description: The Heater's climate entity.
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    shed_sensor:
+      name: Shed Sensor Temperature
+      description: The controller's own temperature sensor, which is trusted after a night off.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: temperature
+    heater_on_today:
+      name: Heater on today
+      description: >-
+        A **History Stats** helper that counts how often the Heater has been on today. Create it under
+        Settings > Devices & services > Helpers > Create helper > History stats, with Entity = the Heater
+        climate entity, State = `heat` and `fan_only`, Type = count, Start = `{{ today_at() }}`,
+        End = `{{ now() }}`. This reads the Heater's history, which a blueprint can't do itself. Unavailable
+        to off after a reboot isn't a count. If the helper itself is unavailable, the Check Point is skipped.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    check_point_1_time:
+      name: Check Point 1 time
+      description: Leave blank to disable.
+      default: "07:00:00"
+      selector:
+        time:
+    check_point_1_below:
+      name: Check Point 1 threshold (°F)
+      description: Turn on if the Shed Sensor Temperature is below this.
+      default: 40
+      selector:
+        number:
+          min: -20
+          max: 90
+          step: 1
+          mode: box
+          unit_of_measurement: °F
+    check_point_2_time:
+      name: Check Point 2 time
+      description: Leave blank to disable.
+      default: "08:00:00"
+      selector:
+        time:
+    check_point_2_below:
+      name: Check Point 2 threshold (°F)
+      description: Turn on if the Shed Sensor Temperature is below this.
+      default: 50
+      selector:
+        number:
+          min: -20
+          max: 90
+          step: 1
+          mode: box
+          unit_of_measurement: °F
+    check_point_3_time:
+      name: Check Point 3 time
+      description: Leave blank to disable. Blank by default.
+      default: ""
+      selector:
+        time:
+    check_point_3_below:
+      name: Check Point 3 threshold (°F)
+      description: Turn on if the Shed Sensor Temperature is below this. Only used if the time is set.
+      default: 60
+      selector:
+        number:
+          min: -20
+          max: 90
+          step: 1
+          mode: box
+          unit_of_measurement: °F
+    preset:
+      name: Turn-on preset
+      default: High Heat
+      selector:
+        select:
+          options:
+            - High Heat
+            - Low Heat
+    set_temperature:
+      name: Set Temperature (°F)
+      default: 68
+      selector:
+        number:
+          min: 60
+          max: 90
+          step: 1
+          mode: box
+          unit_of_measurement: °F
+    weekdays:
+      name: Days of the week
+      default:
+        - mon
+        - tue
+        - wed
+        - thu
+        - fri
+        - sat
+        - sun
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Monday
+              value: mon
+            - label: Tuesday
+              value: tue
+            - label: Wednesday
+              value: wed
+            - label: Thursday
+              value: thu
+            - label: Friday
+              value: fri
+            - label: Saturday
+              value: sat
+            - label: Sunday
+              value: sun
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  check_point_1_time: !input check_point_1_time
+  check_point_2_time: !input check_point_2_time
+  check_point_3_time: !input check_point_3_time
+
+# Each Check Point looks only at its own time. A template on now() is the way to leave a blank slot out:
+# a time trigger can't take an empty time.
+triggers:
+  - trigger: template
+    id: check_point_1
+    value_template: >-
+      {% set at = (check_point_1_time or '')[:5] %}{{ at != '' and now().strftime('%H:%M') == at }}
+  - trigger: template
+    id: check_point_2
+    value_template: >-
+      {% set at = (check_point_2_time or '')[:5] %}{{ at != '' and now().strftime('%H:%M') == at }}
+  - trigger: template
+    id: check_point_3
+    value_template: >-
+      {% set at = (check_point_3_time or '')[:5] %}{{ at != '' and now().strftime('%H:%M') == at }}
+
+variables:
+  climate_entity: !input climate_entity
+  shed_sensor: !input shed_sensor
+  heater_on_today: !input heater_on_today
+  thresholds:
+    check_point_1: !input check_point_1_below
+    check_point_2: !input check_point_2_below
+    check_point_3: !input check_point_3_below
+
+conditions:
+  - condition: time
+    weekday: !input weekdays
+  # Only a Heater that is off. Anything else, including unavailable, is left alone.
+  - condition: state
+    entity_id: !input climate_entity
+    state: "off"
+  # Finished for the day once the Heater has been on at all. A count that can't be read skips, not guesses.
+  - condition: template
+    value_template: "{{ is_number(states(heater_on_today)) and states(heater_on_today) | int == 0 }}"
+  # An unavailable or unknown Shed Sensor Temperature skips only this Check Point
+  - condition: template
+    value_template: >-
+      {{ is_number(states(shed_sensor))
+         and states(shed_sensor) | float < thresholds[trigger.id] | float }}
+
+actions:
+  # The turn-on carries the Set Temperature
+  - action: climate.set_temperature
+    target:
+      entity_id: !input climate_entity
+    data:
+      hvac_mode: heat
+      temperature: !input set_temperature
+  # A preset is refused while the Heater is off, and that would overwrite the reason a refused
+  # turn-on left in Last Problem. So the preset is only sent once the Heater shows heat.
+  - wait_template: "{{ is_state(climate_entity, 'heat') }}"
+    timeout: "00:01:00"
+    continue_on_timeout: false
+  - action: climate.set_preset_mode
+    target:
+      entity_id: !input climate_entity
+    data:
+      preset_mode: !input preset
