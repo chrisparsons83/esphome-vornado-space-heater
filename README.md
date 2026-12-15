@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The design is decided and the build is under way. The firmware targets the ESP32-S3 CAM and covers connectivity, the camera stream, the DHT22 and the raw IR buttons. It has been brought up on the new board on a breadboard, with every IR button checked on the heater. It now reads the Display about once a second and publishes Display lit, Display readable, Display Temperature and Heater Timer. It also offers the heater as one climate entity (off / heat / fan_only, High Heat and Low Heat presets, 60–90 °F), reaching each target by pressing the IR buttons and checking the Display, with Last Problem saying why a command didn't work. Every remote turn-on sets the Heater Timer to the whole hours left until Latest Off, as does a turn-on at the heater unless someone has set a timer there, and the device switches the heater off outside the Earliest On–Latest Off window (two time entities, adjustable from HA). While the Display is unreadable it blocks every command (and its own Off at Latest Off), keeps the last state it read and reports the Shed Sensor Temperature. The region map and camera window are still provisional, measured on phone photos, so the readings and the climate entity mean nothing until they're tuned through the mount. On every push, CI runs the tests and validates and compiles the firmware.
+The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers the Heater as one climate entity, and enforces the Earliest On–Latest Off window. The [glossary](GLOSSARY.md) defines these terms, and the [ADRs](docs/adr/) hold the decisions. The region map and camera window are still provisional, measured on phone photos, so the readings and the climate entity mean nothing until they're re-tuned through the mount (see [Re-tuning the region map](#re-tuning-the-region-map)). On every push, CI runs the tests and validates and compiles the firmware.
 
 ## Where things live
 
@@ -161,10 +161,10 @@ Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(ti
 | --- | --- | --- |
 | `Turn-on abandoned: <reason>` (also `Turn-off`, `Mode change`, `Temperature change`) | abandoned | The command gave up part-way. The reason is `Power not confirmed`, `Mode not confirmed` or `Set Temperature not confirmed` (the press never showed on the Display), `Display changed at the Heater`, or `Display not read`. |
 | `Turn-on refused: <reason>` | refused | The Heater was not turned on. The reason is `Clock not synced`, `before Earliest On`, `after Latest Off`, or `less than 1 h before Latest Off` (no whole hour left for the Heater Timer). |
-| `Preset refused: Heater is off` (or `in Fan Only`), or `Temperature change refused: ...` | refused | A preset or temperature needs the Heater in heat, so it was refused while the Heater was off or in Fan Only. |
+| `Preset refused: Heater is off` (or `in Fan Only`), or `Temperature change refused: ...` | refused | A preset or temperature needs the Heater in High Heat or Low Heat, so it was refused while the Heater was off or in Fan Only. |
 | `Command blocked: Display unreadable` | blocked | Nothing was sent, because the Display can't be read. The **Display readable** sensor shows it. |
 | `Turned off: Heater Timer could not be set` | turned off | The controller couldn't set the Heater Timer, so it switched the Heater off. |
 | `Turned off: turned on at the Heater outside the window` | turned off | Someone turned the Heater on at the Heater itself outside the Earliest On–Latest Off window, so the controller switched it off. |
 | `Turned off: found on outside the window after a restart` | turned off | The Heater was on outside the window when the controller started, so it was switched off. |
 
-The Off at Latest Off writes no Last Problem.
+Switching the Heater off at Latest Off writes no Last Problem.
