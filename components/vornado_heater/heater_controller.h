@@ -54,7 +54,8 @@ class HeaterController {
   static constexpr uint32_t CONFIRM_MS = 4000;
   // Longer for an Off: the Display stays lit for an 8 s countdown
   static constexpr uint32_t OFF_CONFIRM_MS = 12000;
-  // Past either of those with no reading at all, the command is given up
+  // Past the time a press has to show up by this long, with no reading at all, the
+  // command is given up
   static constexpr uint32_t NOT_READ_MS = 10000;
   static constexpr int RETRIES = 2;
   // The Heater Timer locks in 5 s after the last press, then has to be read
@@ -120,6 +121,9 @@ class HeaterController {
     // Puts back a Set Temperature that setting the Heater Timer moved
     bool restores{false};
 
+    // Part of setting the Heater Timer, rather than of a command
+    bool for_timer() const { return this->button == Button::TIMER || this->restores; }
+
     // +1 for a + press, -1 for a −
     int direction() const { return this->button == Button::UP ? 1 : -1; }
 
@@ -138,7 +142,8 @@ class HeaterController {
 
   // The Heater has been turned on, and is owed a Heater Timer
   struct TimerDue {
-    // Turned on by a person, whose own Heater Timer is left alone
+    // Turned on or changed by a person, or already on after a restart: a Heater
+    // Timer it has is left alone
     bool at_heater{false};
     // The Heater Timer on the Display, since when, and whether that's long enough
     std::optional<int> shown{};
@@ -146,9 +151,6 @@ class HeaterController {
     bool settled{true};
     // Presses that ended without the Display showing what they should
     int failures{0};
-    // The Set Temperature to put back: + presses raise it if a Timer press is
-    // lost
-    std::optional<int> set_temperature{};
   };
 
   // A Power press whose result hasn't been seen. It outlives an abandoned
@@ -160,9 +162,11 @@ class HeaterController {
   };
 
   bool accepts_(const ClimateCommand &command);
+  bool turning_off_() const { return this->target_ && this->target_->hvac_mode == HvacMode::OFF; }
   bool in_window_() const;
   // Why Home Assistant can't turn the Heater on now, or null
   const char *turn_on_refusal_() const;
+  void refuse_turn_on_();
   void owe_timer_at_heater_(const DisplayReading &reading, uint32_t now_ms);
   void enforce_window_(uint32_t now_ms);
   bool explains_(const DisplayReading &reading);
@@ -171,7 +175,8 @@ class HeaterController {
   std::optional<Button> start_timer_step_(uint32_t now_ms);
   void switch_off_(OwnOff reason, const char *problem);
   std::optional<Button> judge_timer_step_(uint32_t now_ms);
-  std::optional<Button> start_next_step_(uint32_t now_ms);
+  std::optional<Button> start_command_step_(uint32_t now_ms);
+  std::optional<Button> start_temperature_step_(int set_temperature, uint32_t now_ms);
   std::optional<Button> start_(Button button, int presses, uint32_t now_ms);
   void abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms);
   void abandon_(const char *reason);
@@ -188,6 +193,10 @@ class HeaterController {
   int earliest_on_{6 * 60};
   int latest_off_{17 * 60};
   std::optional<TimerDue> timer_due_;
+  // What the Set Temperature was before setting the Heater Timer, until that's
+  // done: + presses raise it if the Timer press is lost. It outlives timer_due_,
+  // so a Heater switched off meanwhile has it put back at the next turn-on.
+  std::optional<int> restore_temperature_;
   // Set while the target is the device's own Off
   std::optional<OwnOff> own_off_;
   // Given up for want of a reading: nothing is pressed until there is one
@@ -198,6 +207,8 @@ class HeaterController {
   bool timer_gone_outside_{false};
   // This run has been in the window, or has been reported for not being
   bool run_accounted_for_{false};
+  // This run had started before the controller did, so who started it isn't known
+  bool on_at_restart_{false};
   // The Off outside the window never took, so it isn't sent again
   bool window_off_failed_{false};
 

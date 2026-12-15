@@ -106,7 +106,8 @@ void VornadoHeater::control(const ClimateCommand &command) {
   this->report_problem_();
 }
 
-static int minute_of_day(const datetime::TimeEntity &time) { return time.hour * 60 + time.minute; }
+// Of the clock or of a time entity
+template<typename T> static int minute_of_day(const T &time) { return time.hour * 60 + time.minute; }
 
 void VornadoHeater::update_times_() {
   // Restored or default by now: they're set up before this component
@@ -115,7 +116,7 @@ void VornadoHeater::update_times_() {
   const auto time = this->time_->now();
   std::optional<int> now;
   if (time.is_valid())
-    now = time.hour * 60 + time.minute;
+    now = minute_of_day(time);
   this->controller_.set_clock(now);
 }
 

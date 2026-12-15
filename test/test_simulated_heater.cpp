@@ -138,7 +138,7 @@ TEST_CASE("Simulated heater: a Timer press while the Heater Timer runs cancels i
 TEST_CASE("Simulated heater: it turns itself off when the Heater Timer runs out") {
   SimulatedHeater heater = turned_on();
   set_timer(heater, 2, 0);
-  const uint32_t hour = 3600000;
+  const uint32_t hour = SimulatedHeater::HOUR_MS;
   // The hours left, rounded up
   CHECK(heater.display(5000 + hour - 1).heater_timer == 2);
   CHECK(heater.display(5000 + hour).heater_timer == 1);

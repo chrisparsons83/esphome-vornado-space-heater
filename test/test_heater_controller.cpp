@@ -613,7 +613,7 @@ static void at(Rig &rig, int hour, int minute) { rig.controller.set_clock(hour *
 // Off, at this time of day
 static Rig off_rig_at(int hour, int minute) {
   Rig rig = off_rig();
-  rig.controller.set_clock(hour * 60 + minute);
+  at(rig, hour, minute);
   return rig;
 }
 
@@ -669,6 +669,59 @@ TEST_CASE("A lost Timer press leaves the Set Temperature as it was, whatever was
   CHECK(rig.heater.set_temperature() == 68);
 }
 
+TEST_CASE("A lost Timer press leaves the Set Temperature as it was, however the turn-on ends") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::TIMER);
+  SUBCASE("The Mode step fails") {
+    rig.heater.drop_next(Button::MODE, 100);
+    rig.command({HvacMode::HEAT, Mode::HIGH_HEAT, 72});
+    rig.settle();
+    REQUIRE(rig.problems == std::vector<std::string>{"Turn-on abandoned: Mode not confirmed (07:00)"});
+  }
+  SUBCASE("A person changes the Mode") {
+    rig.command(set_hvac(HvacMode::HEAT));
+    while (rig.heater.presses(Button::UP) < 10)
+      rig.run(100);
+    rig.heater.press_at_heater(Button::MODE, rig.now);
+    rig.settle();
+    CHECK(rig.heater.mode() == Mode::HIGH_HEAT);
+  }
+  SUBCASE("Home Assistant turns it off, then on again") {
+    rig.command(set_hvac(HvacMode::HEAT));
+    while (rig.heater.presses(Button::UP) < 10)
+      rig.run(100);
+    rig.command(set_hvac(HvacMode::OFF));
+    rig.settle();
+    CHECK_FALSE(rig.heater.on());
+    CHECK(rig.problems.empty());
+    rig.command(set_hvac(HvacMode::HEAT));
+    rig.settle();
+  }
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.timer(rig.now) == 10);
+  CHECK(rig.heater.set_temperature() == 68);
+}
+
+TEST_CASE("A Set Temperature chosen after a lost Timer press is kept") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::TIMER);
+  rig.command(set_hvac(HvacMode::HEAT));
+  while (rig.heater.presses(Button::UP) < 10)
+    rig.run(100);
+  // Hands over to the person at the Heater
+  rig.heater.press_at_heater(Button::MODE, rig.now);
+  rig.run(4000);
+  REQUIRE(rig.heater.set_temperature() == 78);
+  SUBCASE("At the Heater") {
+    for (int i = 0; i < 4; i++)
+      rig.heater.press_at_heater(Button::DOWN, rig.now);
+  }
+  SUBCASE("In Home Assistant") { rig.command(set_temperature(74)); }
+  rig.settle();
+  CHECK(rig.heater.timer(rig.now) == 10);
+  CHECK(rig.heater.set_temperature() == 74);
+}
+
 TEST_CASE("A Heater Timer set too short is cancelled and set again") {
   Rig rig = off_rig();
   rig.heater.drop_next(Button::UP);
@@ -702,8 +755,10 @@ TEST_CASE("Heat asked for while the device is switching off for want of a Heater
   rig.command(set_hvac(HvacMode::HEAT));
   while (rig.problems.empty())
     rig.run(100);
+  REQUIRE(rig.heater.presses(Button::TIMER) == 3);
   rig.command(set_hvac(HvacMode::HEAT));
   rig.settle();
+  CHECK(rig.heater.presses(Button::TIMER) > 3);
   // It never runs without its Heater Timer
   CHECK_FALSE(rig.heater.on());
 }
@@ -788,7 +843,7 @@ TEST_CASE("A change at the Heater doesn't stop the Off at Latest Off") {
 }
 
 TEST_CASE("A Heater switched off just before Latest Off isn't toggled back on") {
-  // By a person, and by its own Heater Timer: either way the countdown is still lit
+  // The countdown is still lit
   Rig rig = heating_rig();
   at(rig, 16, 59);
   rig.run(3000);
@@ -862,6 +917,16 @@ TEST_CASE("A turn-on at the Heater outside the window is switched off") {
                               std::string("Turned off: turned on at the Heater outside the window (") + time.shown +
                               ")"});
   }
+}
+
+TEST_CASE("A Heater found on outside the window after a restart isn't blamed on a person") {
+  Rig rig;
+  at(rig, 17, 1);
+  rig.heater.press_at_heater(Button::POWER, 0);
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.problems ==
+        std::vector<std::string>{"Turned off: found on outside the window after a restart (17:01)"});
 }
 
 TEST_CASE("The window starts at the Earliest On set in Home Assistant") {
