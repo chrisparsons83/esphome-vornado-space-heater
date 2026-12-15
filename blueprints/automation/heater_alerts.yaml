@@ -108,7 +108,6 @@ variables:
   climate_entity: !input climate_entity
   notify_target: !input notify_target
   problem: "{{ trigger.to_state.state if trigger.to_state else '' }}"
-  title: Shed heater
   message: >-
     {% if trigger.id == 'abandoned' %}
     A command was abandoned. {{ problem }}
@@ -166,5 +165,5 @@ conditions:
 actions:
   - action: "{{ notify_target }}"
     data:
-      title: "{{ title }}"
+      title: Shed heater
       message: "{{ message | trim }}"
