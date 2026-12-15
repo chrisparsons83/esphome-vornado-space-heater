@@ -119,7 +119,7 @@ CI runs `make test` on every push.
 
 ## Home Assistant blueprints
 
-Both blueprints need Home Assistant 2026.11 or later. Their temperatures are in °F, so Home Assistant should use the US customary unit system.
+Both blueprints need Home Assistant 2026.11 or later.
 
 Import each one from Settings > Automations & scenes > Blueprints > Import blueprint:
 
@@ -127,6 +127,8 @@ Import each one from Settings > Automations & scenes > Blueprints > Import bluep
 - Heater alerts: `https://github.com/chrisparsons83/esphome-vornado-space-heater/blob/main/blueprints/automation/heater_alerts.yaml`
 
 ### Morning Check
+
+The Morning Check's temperatures are in °F, so Home Assistant should use the US customary unit system.
 
 1. Create a **Heater on today** helper under Settings > Devices & services > Helpers > Create helper > History stats. Set Entity to the Heater climate entity, State to `heat` and `fan_only`, Type to count, Start to `{{ today_at() }}`, and End to `{{ now() }}`. The blueprint can't read the Heater's history itself, so it needs this helper.
 2. Create an automation from the blueprint. Its inputs are:
