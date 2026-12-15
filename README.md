@@ -21,7 +21,7 @@ The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers
 ## Parts and wiring
 
 - ESP32-S3 CAM (Freenove-style, N8R8: 8 MB quad flash, 8 MB octal PSRAM) with an OV3660 camera
-- EK8477 IR transmitter module, which sends the Heater's remote codes. It worked from about 40 cm away (issue #19), so the fallback, a VSLY5940 IR LED driven through an NPN transistor, was not needed and is not wired
+- EK8477 IR transmitter module, which sends the Heater's remote codes. It worked on the bench from about 40 cm away (issue #19), so the fallback, a VSLY5940 IR LED driven through an NPN transistor, was not needed and is not wired
 - DHT22 sensor, clipped to the Heater body (the Shed Sensor Temperature and Shed Humidity)
 - A 5 V USB-C supply
 - The mount and roof box: see the [mount sketch](docs/mount-sketch.svg)
@@ -103,7 +103,7 @@ Each region is `[x, y, width, height, threshold]`, in pixels of the decoded fram
 4. **Measure.** From the snapshot, update each `[x, y, width, height]` in `heater-cam.yaml`: every digit segment, Mode label, backlight patch and alignment mark.
 5. **Set thresholds.** A digit segment or Mode label reads as on when its mean brightness is *below* its threshold, so put the threshold between a lit segment and an unlit one. A backlight patch reads as lit when it is *at or above* its threshold. `blank_ceiling` must sit above every backlight patch of a blank Display and at or below every backlight threshold: if no patch is lit but one is at or above `blank_ceiling`, the Display reads as unreadable. The two alignment marks follow the same rule as the segments, dark below the threshold, and a moved camera shows up as them not reading dark, so the Display reads as unreadable. A digit segment, Mode label or alignment mark at or above `glare` is washed out, and the Display reads as unreadable too. Backlight patches are not checked against `glare`.
 6. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`.
-7. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device, and with **Last Problem** after a command.
+7. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device (and the Set Temperature and Mode on the climate entity), and with **Last Problem** after a command.
 8. **Keep it.** Commit the snapshots and the final region map. The host tests still read the phone-photo fixtures (see [`test/fixtures/README.md`](test/fixtures/README.md)), so they have to be switched to the mount snapshots as well.
 
 ## Host tests
