@@ -21,7 +21,7 @@ The design is decided and the build is under way. The firmware targets the ESP32
 ## Parts and wiring
 
 - ESP32-S3 CAM (Freenove-style, N8R8: 8 MB quad flash, 8 MB octal PSRAM) with an OV3660 camera
-- EK8477 IR transmitter module, which sends the Heater's remote codes
+- EK8477 IR transmitter module, which sends the Heater's remote codes. It worked from about 40 cm away (issue #19), so the fallback, a VSLY5940 IR LED driven through an NPN transistor, was not needed and is not wired
 - DHT22 sensor, clipped to the Heater body (the Shed Sensor Temperature and Shed Humidity)
 - A 5 V USB-C supply
 - The mount and roof box: see the [mount sketch](docs/mount-sketch.svg)
@@ -101,7 +101,7 @@ Each region is `[x, y, width, height, threshold]`, in pixels of the decoded fram
 2. **Pick the crop.** Choose the window that keeps the LCD and the Mode labels, keeps 4:3 and is at least 100 × 75. Set it, then push it by OTA.
 3. **Snapshot.** Open the snapshot port in a browser: `http://<device>:8081/`. The snapshot is the frame the decoder reads, so measure the regions on it. The coordinates change when the window does, so take this snapshot with the final window in place.
 4. **Measure.** From the snapshot, update each `[x, y, width, height]` in `heater-cam.yaml`: every digit segment, Mode label, backlight patch and alignment mark.
-5. **Set thresholds.** A digit segment or Mode label reads as on when its mean brightness is *below* its threshold, so put the threshold between a lit segment and an unlit one. A backlight patch reads as lit when it is *at or above* its threshold. `blank_ceiling` must sit above every backlight patch of a blank Display. A region at or above `glare` is washed out, and the Display reads as unreadable.
+5. **Set thresholds.** A digit segment or Mode label reads as on when its mean brightness is *below* its threshold, so put the threshold between a lit segment and an unlit one. A backlight patch reads as lit when it is *at or above* its threshold. `blank_ceiling` must sit above every backlight patch of a blank Display. The two alignment marks follow the same rule as the segments, dark below the threshold, and a moved camera shows up as them not reading dark, so the Display reads as unreadable. A digit segment, Mode label or alignment mark at or above `glare` is washed out, and the Display reads as unreadable too. Backlight patches are not checked against `glare`.
 6. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`.
 7. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device, and with **Last Problem** after a command.
 8. **Keep it.** Commit the snapshots and the final region map. The host tests still read the phone-photo fixtures (see [`test/fixtures/README.md`](test/fixtures/README.md)), so they have to be switched to the mount snapshots as well.
@@ -119,7 +119,7 @@ CI runs `make test` on every push.
 
 ## Home Assistant blueprints
 
-Both blueprints need Home Assistant 2026.11 or later. The climate entity reports in °F, which that version is needed to understand.
+Both blueprints need Home Assistant 2026.11 or later. Their temperatures are in °F, so Home Assistant should use the US customary unit system.
 
 Import each one from Settings > Automations & scenes > Blueprints > Import blueprint:
 
@@ -129,7 +129,16 @@ Import each one from Settings > Automations & scenes > Blueprints > Import bluep
 ### Morning Check
 
 1. Create a **Heater on today** helper under Settings > Devices & services > Helpers > Create helper > History stats. Set Entity to the Heater climate entity, State to `heat` and `fan_only`, Type to count, Start to `{{ today_at() }}`, and End to `{{ now() }}`. The blueprint can't read the Heater's history itself, so it needs this helper.
-2. Create an automation from the blueprint. Its inputs are the Heater, the Shed Sensor Temperature, the Heater on today helper, and each Check Point's time and threshold in °F. A blank time disables that Check Point.
+2. Create an automation from the blueprint. Its inputs are:
+
+   - **Heater**, the climate entity
+   - **Shed Sensor Temperature**, the sensor
+   - **Heater on today**, the helper from step 1
+   - **Check Point 1–3**, each a time and a threshold in °F. A blank time disables that Check Point. The defaults are 07:00 below 40 °F and 08:00 below 50 °F, and Check Point 3 is blank (its threshold is 60 °F once you set a time)
+   - **Turn-on preset**, High Heat (the default) or Low Heat
+   - **Set Temperature (°F)**, 68 by default
+   - **Days of the week**, every day by default
+
 3. Run the [Morning Check checklist](docs/morning-check-acceptance.md).
 
 ### Heater alerts
