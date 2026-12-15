@@ -86,6 +86,10 @@ class HeaterController {
   // Minutes after midnight, or empty if the time isn't known
   void set_clock(std::optional<int> minute_of_day) { this->minute_of_day_ = minute_of_day; }
 
+  // Whether the Display can be read now, from the stabiliser. While it can't, nothing
+  // is pressed, no command is taken and the Room Temperature is the Shed Sensor's.
+  void set_display_readable(bool readable) { this->display_unreadable_ = !readable; }
+
   // The window the Heater may run in, in minutes after midnight
   void set_earliest_on(int minute_of_day) { this->earliest_on_ = minute_of_day; }
   void set_latest_off(int minute_of_day) { this->latest_off_ = minute_of_day; }
@@ -201,6 +205,8 @@ class HeaterController {
   std::optional<OwnOff> own_off_;
   // Given up for want of a reading: nothing is pressed until there is one
   bool unread_{false};
+  // The Display can't be read now, as the stabiliser last said
+  bool display_unreadable_{false};
   // When the Display was first read lit outside the window
   std::optional<uint32_t> outside_since_ms_;
   // The Heater Timer has gone from the Display since then

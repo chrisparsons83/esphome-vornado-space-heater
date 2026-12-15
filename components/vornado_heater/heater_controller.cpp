@@ -59,7 +59,8 @@ void HeaterController::command(const ClimateCommand &command) {
 bool HeaterController::accepts_(const ClimateCommand &command) {
   if (!command.hvac_mode && !command.preset && !command.temperature)
     return false;
-  if (!this->reading_) {
+  // Nothing is sent blind: a press couldn't be seen to have worked. The last state stays.
+  if (!this->reading_ || this->display_unreadable_) {
     this->report_("Command blocked: Display unreadable");
     return false;
   }
@@ -263,6 +264,13 @@ bool HeaterController::explains_(const DisplayReading &reading) {
 }
 
 std::optional<Button> HeaterController::tick(uint32_t now_ms) {
+  // Nothing is pressed blind, the Off at Latest Off included. A step in progress is
+  // still given up on as it is with no reading, after its time is up.
+  if (this->display_unreadable_) {
+    if (this->step_)
+      this->abandon_if_not_read_(this->step_->last_press_ms, this->step_->confirm_ms(), now_ms);
+    return {};
+  }
   if (!this->step_)
     return this->next_step_(now_ms);
 
@@ -514,7 +522,8 @@ std::optional<ClimateState> HeaterController::climate_state() const {
   ClimateState state;
   state.hvac_mode = hvac_mode_of(shown);
   state.current_temperature = this->shed_sensor_temperature_;
-  if (shown.lit && shown.display_temperature)
+  // The Display Temperature is only what the Display shows now, not what it last showed
+  if (!this->display_unreadable_ && shown.lit && shown.display_temperature)
     state.current_temperature = static_cast<float>(*shown.display_temperature);
   if (state.hvac_mode == HvacMode::HEAT)
     state.preset = shown.mode;

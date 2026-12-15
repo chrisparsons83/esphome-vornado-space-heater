@@ -30,6 +30,24 @@ TEST_CASE("Heat: the preset, Set Temperature and Display Temperature") {
   CHECK(rig.shown().current_temperature == 55);
 }
 
+TEST_CASE("While the Display is unreadable, the last state stays and the Shed Sensor Temperature is current") {
+  Rig rig = on_rig(Mode::HIGH_HEAT, 72);
+  rig.camera = false;
+  rig.settle();
+  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  CHECK(rig.shown().preset == Mode::HIGH_HEAT);
+  CHECK(rig.shown().target_temperature == 72);
+  CHECK(rig.shown().current_temperature == 41.5f);
+  // Changed at the Heater meanwhile: followed once the Display is readable again
+  rig.heater.press_at_heater(Button::UP, rig.now);
+  rig.settle();
+  CHECK(rig.shown().target_temperature == 72);
+  rig.camera = true;
+  rig.settle();
+  CHECK(rig.shown().target_temperature == 73);
+  CHECK(rig.shown().current_temperature == 55);
+}
+
 TEST_CASE("Fan Only has no preset and no target") {
   Rig rig = on_rig(Mode::FAN_ONLY);
   CHECK(rig.shown().hvac_mode == HvacMode::FAN_ONLY);
@@ -564,6 +582,48 @@ TEST_CASE("A command before the Display has been read is blocked") {
   CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
 }
 
+TEST_CASE("While the Display is unreadable, a turn-on is blocked") {
+  Rig rig = off_rig();
+  rig.camera = false;
+  rig.settle();
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
+}
+
+TEST_CASE("While the Display is unreadable, a turn-off, Mode and Set Temperature are all blocked") {
+  Rig rig = on_rig(Mode::HIGH_HEAT, 72);
+  rig.camera = false;
+  rig.settle();
+  const auto sent = rig.heater.sent().size();
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.command(set_preset(Mode::LOW_HEAT));
+  rig.command(set_temperature(70));
+  rig.command(set_hvac(HvacMode::FAN_ONLY));
+  rig.settle();
+  CHECK(rig.heater.sent().size() == sent);
+  CHECK(rig.heater.on());
+  CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)",
+                                                 "Command blocked: Display unreadable (07:00)",
+                                                 "Command blocked: Display unreadable (07:00)",
+                                                 "Command blocked: Display unreadable (07:00)"});
+}
+
+TEST_CASE("A burst under way presses nothing once the Display is unreadable") {
+  Rig rig = on_rig(Mode::LOW_HEAT, 68);
+  // The last frame is about 6 s old, so the Display turns unreadable mid-burst
+  rig.camera = false;
+  rig.run(6000);
+  rig.command(set_temperature(90));
+  while (rig.stabiliser.readable() == true)
+    rig.run(Rig::STEP_MS);
+  const auto presses = rig.heater.presses(Button::UP);
+  rig.settle();
+  CHECK(rig.heater.presses(Button::UP) == presses);
+  CHECK(rig.problems == std::vector<std::string>{"Temperature change abandoned: Display not read (07:00)"});
+}
+
 TEST_CASE("A call that sets none of the entity's settings does nothing") {
   Rig rig = off_rig();
   rig.command({});
@@ -899,6 +959,21 @@ TEST_CASE("Heater Timer digits that come and go don't hold up the Off at Latest 
 // ---------------------------------------------------------------------------
 // Turn-ons at the Heater
 // ---------------------------------------------------------------------------
+
+TEST_CASE("No Off is sent at Latest Off while the Display is unreadable, and it is sent once readable") {
+  Rig rig = heating_rig();
+  rig.camera = false;
+  rig.settle();
+  at(rig, 17, 0);
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.problems.empty());
+  rig.camera = true;
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.problems.empty());
+}
 
 TEST_CASE("A turn-on at the Heater outside the window is switched off") {
   struct Time {
