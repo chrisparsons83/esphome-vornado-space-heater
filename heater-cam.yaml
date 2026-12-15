@@ -56,11 +56,36 @@ ota:
     password: !secret ota_password
 
 # -----------------------------------------------------------------------------
-# Clock, for the time in Last Problem. The timezone is that of the computer that
-# builds the firmware.
+# Clock, for the Earliest On - Latest Off window and the time in Last Problem.
+# The timezone is that of the computer that builds the firmware.
 # -----------------------------------------------------------------------------
 time:
   - platform: sntp
+
+# -----------------------------------------------------------------------------
+# The window the Heater may run in. Adjustable from Home Assistant, and kept
+# across reboots.
+# -----------------------------------------------------------------------------
+datetime:
+  - platform: template
+    type: time
+    id: earliest_on
+    name: "Earliest On"
+    icon: "mdi:clock-start"
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "06:00:00"
+
+  - platform: template
+    type: time
+    id: latest_off
+    name: "Latest Off"
+    icon: "mdi:clock-end"
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "17:00:00"
 
 # -----------------------------------------------------------------------------
 # WiFi
@@ -161,6 +186,8 @@ external_components:
       path: components
 
 vornado_heater:
+  earliest_on: earliest_on
+  latest_off: latest_off
   # Where everything sits on the Display, in pixels of the camera frame, each as
   # [x, y, width, height, threshold]. Segments a to g run clockwise from the
   # top, then the middle. The digits' and labels' regions are dark below their
@@ -244,6 +271,7 @@ climate:
     mode_button: ir_mode
     up_button: ir_up
     down_button: ir_down
+    timer_button: ir_timer
 
 text_sensor:
   - platform: vornado_heater
@@ -347,6 +375,7 @@ button:
   # Timer - starts setting the Heater Timer (1 to 12 hours with + / −, locks in
   # 5 s after the last press). Pressing it again while running cancels it.
   - platform: template
+    id: ir_timer
     name: "Timer"
     icon: "mdi:timer"
     entity_category: diagnostic

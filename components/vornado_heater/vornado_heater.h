@@ -9,6 +9,7 @@
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/button/button.h"
 #include "esphome/components/camera/camera.h"
+#include "esphome/components/datetime/time_entity.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/time/real_time_clock.h"
@@ -33,10 +34,13 @@ class VornadoHeater : public Component, public camera::CameraListener {
   SUB_BUTTON(mode)
   SUB_BUTTON(up)
   SUB_BUTTON(down)
+  SUB_BUTTON(timer)
 
  public:
   void set_region_map(const RegionMap &region_map) { this->region_map_ = region_map; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
+  void set_earliest_on(datetime::TimeEntity *time) { this->earliest_on_ = time; }
+  void set_latest_off(datetime::TimeEntity *time) { this->latest_off_ = time; }
   void set_climate(VornadoClimate *climate) { this->climate_ = climate; }
   void set_shed_sensor_temperature_sensor(sensor::Sensor *sensor) { this->shed_sensor_temperature_sensor_ = sensor; }
 
@@ -54,7 +58,8 @@ class VornadoHeater : public Component, public camera::CameraListener {
  protected:
   void read_frame_(camera::CameraImage &image, uint32_t now);
   void publish_(const DisplayChanges &changes);
-  void update_clock_();
+  // Gives the controller the time of day and the window
+  void update_times_();
   void press_(Button button);
   void report_problem_();
 
@@ -63,6 +68,8 @@ class VornadoHeater : public Component, public camera::CameraListener {
   DisplayStabiliser stabiliser_;
   HeaterController controller_;
   time::RealTimeClock *time_{nullptr};
+  datetime::TimeEntity *earliest_on_{nullptr};
+  datetime::TimeEntity *latest_off_{nullptr};
   VornadoClimate *climate_{nullptr};
   sensor::Sensor *shed_sensor_temperature_sensor_{nullptr};
   // The frame waiting to be read. The camera can't take another until it's let go.

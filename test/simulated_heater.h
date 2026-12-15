@@ -18,6 +18,11 @@ namespace vornado_heater {
 class SimulatedHeater {
  public:
   static constexpr uint32_t COUNTDOWN_MS = 8000;
+  // A Heater Timer being set locks in this long after the last press
+  static constexpr uint32_t TIMER_LOCK_MS = 5000;
+  // How long each half of its flashing lasts
+  static constexpr uint32_t FLASH_MS = 500;
+  static constexpr uint32_t HOUR_MS = 3600000;
 
   struct Press {
     Button button;
@@ -37,19 +42,51 @@ class SimulatedHeater {
 
   // A press by a person, at the Heater or with its own remote
   void press_at_heater(Button button, uint32_t now_ms) {
+    advance(now_ms);
     if (button == Button::POWER) {
       on_ = !on_;
       if (!on_)
-        off_ms_ = now_ms;
+        turn_off(now_ms);
       return;
     }
     if (!on_)
       return;
     if (button == Button::MODE) {
       mode_ = next(mode_);
+    } else if (button == Button::TIMER) {
+      if (running_) {
+        running_.reset();
+      } else {
+        // While it's being set, Timer steps it too
+        setting_ = setting_ ? Timer{std::min(setting_->hours + 1, 12), now_ms} : Timer{0, now_ms};
+      }
+    } else if (setting_) {
+      setting_ = Timer{std::clamp(setting_->hours + (button == Button::UP ? 1 : -1), 0, 12), now_ms};
     } else if (mode_ != Mode::FAN_ONLY) {
       set_temperature_ = std::clamp(set_temperature_ + (button == Button::UP ? 1 : -1), 60, 90);
     }
+  }
+
+  // Does what the Heater does by itself as time passes
+  void advance(uint32_t now_ms) {
+    if (setting_ && now_ms - setting_->ms >= TIMER_LOCK_MS) {
+      if (setting_->hours > 0)
+        running_ = Timer{setting_->hours, setting_->ms + TIMER_LOCK_MS};
+      setting_.reset();
+    }
+    if (running_ && now_ms - running_->ms >= running_->hours * HOUR_MS) {
+      on_ = false;
+      turn_off(running_->ms + running_->hours * HOUR_MS);
+    }
+  }
+
+  // The hours left on a Heater Timer that has locked in, rounded up
+  std::optional<int> timer(uint32_t now_ms) {
+    advance(now_ms);
+    if (!running_)
+      return {};
+    const uint32_t left = running_->hours * HOUR_MS - (now_ms - running_->ms);
+    return static_cast<int>((left + HOUR_MS - 1) / HOUR_MS);
   }
 
   // The next `count` presses of this button from the device never arrive
@@ -57,7 +94,8 @@ class SimulatedHeater {
 
   void set_display_temperature(int value) { display_temperature_ = value; }
 
-  DisplayReading display(uint32_t now_ms) const {
+  DisplayReading display(uint32_t now_ms) {
+    advance(now_ms);
     DisplayReading reading;
     // Still lit, showing the same, while an Off counts down
     reading.lit = on_ || (off_ms_ && now_ms - *off_ms_ < COUNTDOWN_MS);
@@ -67,6 +105,10 @@ class SimulatedHeater {
     reading.mode = mode_;
     if (mode_ != Mode::FAN_ONLY)
       reading.set_temperature = set_temperature_;
+    if (!setting_)
+      reading.heater_timer = timer(now_ms);
+    else if ((now_ms - setting_->ms) / FLASH_MS % 2 == 0)
+      reading.heater_timer = setting_->hours;
     return reading;
   }
 
@@ -83,6 +125,19 @@ class SimulatedHeater {
   }
 
  private:
+  // Hours set, or being set, and since when
+  struct Timer {
+    int hours;
+    uint32_t ms;
+  };
+
+  // The countdown starts, and the Heater Timer is forgotten
+  void turn_off(uint32_t now_ms) {
+    off_ms_ = now_ms;
+    setting_.reset();
+    running_.reset();
+  }
+
   static Mode next(Mode mode) {
     switch (mode) {
       case Mode::LOW_HEAT:
@@ -97,11 +152,13 @@ class SimulatedHeater {
 
   bool on_{false};
   std::optional<uint32_t> off_ms_;
+  std::optional<Timer> setting_;
+  std::optional<Timer> running_;
   Mode mode_{Mode::LOW_HEAT};
   int set_temperature_{68};
   int display_temperature_{55};
   std::vector<Press> sent_;
-  std::array<int, 4> drops_{};
+  std::array<int, 5> drops_{};
 };
 
 }  // namespace vornado_heater

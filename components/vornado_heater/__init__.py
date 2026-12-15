@@ -2,16 +2,18 @@
 Heater over IR."""
 
 import esphome.codegen as cg
-from esphome.components import time
+from esphome.components import datetime, time
 from esphome.components.esp32 import add_idf_component
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TIME_ID
 
-DEPENDENCIES = ["esp32", "esp32_camera", "psram", "time"]
+DEPENDENCIES = ["datetime", "esp32", "esp32_camera", "psram", "time"]
 AUTO_LOAD = ["binary_sensor", "button", "climate", "sensor", "text_sensor"]
 
 CONF_VORNADO_HEATER_ID = "vornado_heater_id"
 CONF_REGION_MAP = "region_map"
+CONF_EARLIEST_ON = "earliest_on"
+CONF_LATEST_OFF = "latest_off"
 
 SEGMENTS = ("a", "b", "c", "d", "e", "f", "g")
 
@@ -72,8 +74,11 @@ CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(VornadoHeater),
         cv.Required(CONF_REGION_MAP): REGION_MAP_SCHEMA,
-        # The clock Last Problem takes its time from
+        # The clock the window and Last Problem go by
         cv.GenerateID(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
+        # The window the Heater may run in
+        cv.Required(CONF_EARLIEST_ON): cv.use_id(datetime.TimeEntity),
+        cv.Required(CONF_LATEST_OFF): cv.use_id(datetime.TimeEntity),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -122,4 +127,6 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_region_map(_region_map(config[CONF_REGION_MAP])))
     cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
+    cg.add(var.set_earliest_on(await cg.get_variable(config[CONF_EARLIEST_ON])))
+    cg.add(var.set_latest_off(await cg.get_variable(config[CONF_LATEST_OFF])))
     add_idf_component(name="espressif/esp_new_jpeg", ref="1.0.2")

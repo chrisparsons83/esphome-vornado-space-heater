@@ -44,8 +44,15 @@ void HeaterController::command(const ClimateCommand &command) {
   // failures_ is kept: a call that adds to a command doesn't give a failing step
   // more retries
   this->target_ = target;
+  // What Home Assistant asks for takes over from the device's own Off
+  this->own_off_.reset();
+  if (!this->step_)
+    return;
+  // An Off doesn't wait for the Heater Timer
+  if (target.hvac_mode == HvacMode::OFF && this->step_->for_timer())
+    this->step_.reset();
   // Stop a burst short: what's left of it is worked out again from the Display
-  if (this->step_ && this->step_->button != Button::POWER)
+  else if (this->step_->button == Button::UP || this->step_->button == Button::DOWN)
     this->step_->unsent = 0;
 }
 
@@ -55,6 +62,15 @@ bool HeaterController::accepts_(const ClimateCommand &command) {
   if (!this->reading_) {
     this->report_("Command blocked: Display unreadable");
     return false;
+  }
+  if (command.hvac_mode && *command.hvac_mode != HvacMode::OFF) {
+    // Including a Heater that's lit only because an Off is still counting down
+    const bool turns_on = !this->reading_->lit || this->turning_off_() ||
+                          (this->power_press_ && !this->power_press_->wanted_lit);
+    if (turns_on && this->turn_on_refusal_() != nullptr) {
+      this->refuse_turn_on_();
+      return false;
+    }
   }
   // A preset or temperature on its own never turns the Heater on or changes its
   // HVAC mode, so it needs the Heater to be heating, or about to be
@@ -69,12 +85,70 @@ bool HeaterController::accepts_(const ClimateCommand &command) {
   return false;
 }
 
+const char *HeaterController::turn_on_refusal_() const {
+  if (!this->minute_of_day_)
+    return "Clock not synced";
+  if (*this->minute_of_day_ < this->earliest_on_)
+    return "before Earliest On";
+  if (*this->minute_of_day_ >= this->latest_off_)
+    return "after Latest Off";
+  // There's no whole hour left for the Heater Timer
+  if (this->latest_off_ - *this->minute_of_day_ < 60)
+    return "less than 1 h before Latest Off";
+  return nullptr;
+}
+
+void HeaterController::refuse_turn_on_() {
+  this->report_(std::string("Turn-on refused: ") + this->turn_on_refusal_());
+}
+
 void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms) {
+  // Lit by the Power press that's still to be confirmed
+  const bool turned_on = reading.lit && this->power_press_ && this->power_press_->wanted_lit;
+  // Also true of the first reading of a Heater that's already on
+  const bool was_lit = this->reading_ && this->reading_->lit;
+  if (!this->reading_)
+    this->on_at_restart_ = reading.lit;
+  if (turned_on) {
+    this->timer_due_ = TimerDue{};
+  } else if (reading.lit && !was_lit) {
+    this->owe_timer_at_heater_(reading, now_ms);
+    this->restore_temperature_.reset();
+  } else if (!reading.lit) {
+    this->timer_due_.reset();
+  }
+  // Presses may have gone unseen while it couldn't be read
+  const bool was_unread = this->unread_;
+  this->unread_ = false;
+
+  // It may have run out, so a countdown may have just started. Only once, so
+  // digits that come and go can't put the Off off for good.
+  if (this->outside_since_ms_ && !this->timer_gone_outside_ && this->reading_->heater_timer &&
+      !reading.heater_timer) {
+    this->timer_gone_outside_ = true;
+    this->outside_since_ms_ = now_ms;
+  }
+
+  if (this->timer_due_ && !this->timer_due_->settled) {
+    TimerDue &due = *this->timer_due_;
+    if (reading.heater_timer != due.shown) {
+      due.shown = reading.heater_timer;
+      due.since_ms = now_ms;
+    } else {
+      due.settled = now_ms - due.since_ms >= HEATER_SETTLE_MS;
+    }
+  }
+
   if (this->power_press_ && (reading.lit == this->power_press_->wanted_lit ||
                              now_ms - this->power_press_->ms >= this->power_press_->confirm_ms))
     this->power_press_.reset();
 
   const bool explained = !this->step_ || this->explains_(reading);
+  // A person has chosen another Set Temperature. If the Mode changed too, it was
+  // the device's presses that moved it.
+  if ((!this->step_ || !explained) && !was_unread && was_lit && reading.lit && reading.mode == this->reading_->mode &&
+      reading.set_temperature != this->reading_->set_temperature)
+    this->restore_temperature_.reset();
   this->reading_ = reading;
   if (reading.set_temperature)
     this->last_set_temperature_ = reading.set_temperature;
@@ -82,11 +156,68 @@ void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms
     this->last_heat_mode_ = reading.mode;
 
   if (!explained) {
-    this->abandon_("Display changed at the Heater");
+    // Whoever is at the Heater keeps what they choose there, so a Heater Timer
+    // still owed waits for them
+    if (this->timer_due_)
+      this->owe_timer_at_heater_(reading, now_ms);
+    // The device's own Off isn't given up for a person
+    if (this->target_ && !this->own_off_)
+      this->abandon_("Display changed at the Heater");
+    this->step_.reset();
   } else if (this->step_ && this->step_->unsent == 0 &&
              now_ms - this->step_->last_press_ms >= this->step_->confirm_ms()) {
     this->step_->due = true;
   }
+  this->enforce_window_(now_ms);
+}
+
+void HeaterController::owe_timer_at_heater_(const DisplayReading &reading, uint32_t now_ms) {
+  TimerDue due;
+  due.at_heater = true;
+  due.shown = reading.heater_timer;
+  due.since_ms = now_ms;
+  due.settled = false;
+  this->timer_due_ = due;
+}
+
+bool HeaterController::in_window_() const {
+  return this->minute_of_day_ && *this->minute_of_day_ >= this->earliest_on_ &&
+         *this->minute_of_day_ < this->latest_off_;
+}
+
+// Switches the Heater off if it's running outside the window. Only ever on a
+// reading just taken.
+void HeaterController::enforce_window_(uint32_t now_ms) {
+  const bool lit = this->reading_->lit;
+  if (!lit) {
+    this->run_accounted_for_ = false;
+    this->on_at_restart_ = false;
+  }
+  if (!lit || !this->minute_of_day_ || this->in_window_()) {
+    this->outside_since_ms_.reset();
+    this->timer_gone_outside_ = false;
+    this->window_off_failed_ = false;
+    if (lit && this->in_window_()) {
+      this->run_accounted_for_ = true;
+      // The window has moved since the Off was decided on
+      if (this->own_off_ == OwnOff::OUTSIDE_WINDOW)
+        this->finish_();
+    }
+    return;
+  }
+
+  if (!this->outside_since_ms_)
+    this->outside_since_ms_ = now_ms;
+  const uint32_t off_after_ms =
+      this->reading_->heater_timer == 1 ? LAST_HOUR_OFF_AFTER_MS : WINDOW_OFF_AFTER_MS;
+  if (this->turning_off_() || this->window_off_failed_ || now_ms - *this->outside_since_ms_ < off_after_ms)
+    return;
+  // A run that was in the window has only reached Latest Off
+  const char *problem = this->run_accounted_for_ ? nullptr
+                        : this->on_at_restart_   ? "Turned off: found on outside the window after a restart"
+                                                 : "Turned off: turned on at the Heater outside the window";
+  this->switch_off_(OwnOff::OUTSIDE_WINDOW, problem);
+  this->run_accounted_for_ = true;
 }
 
 // Whether the step in progress can account for what the Display now shows
@@ -102,11 +233,21 @@ bool HeaterController::explains_(const DisplayReading &reading) {
       step.blanked = true;
       return true;
     }
-    // The countdown shows what was there: anything else was done at the Heater
-    return !step.blanked && reading.mode == before.mode && reading.set_temperature == before.set_temperature;
+    // The countdown shows what was there, or where + presses for the Heater Timer
+    // got to before the Off: anything else was done at the Heater
+    return !step.blanked && reading.mode == before.mode &&
+           (reading.set_temperature == before.set_temperature || this->restore_temperature_);
   }
   if (!reading.lit)
     return false;
+  if (step.button == Button::TIMER) {
+    // The + presses raise the Set Temperature if the Timer press never arrived
+    const bool temperature_held =
+        !reading.set_temperature || !before.set_temperature ||
+        (*reading.set_temperature >= *before.set_temperature &&
+         *reading.set_temperature <= *before.set_temperature + step.sent - 1);
+    return temperature_held && reading.mode == before.mode;
+  }
   if (step.button == Button::MODE) {
     // Fan Only hides the Set Temperature
     const bool temperature_held = !reading.set_temperature || !before.set_temperature ||
@@ -122,14 +263,14 @@ bool HeaterController::explains_(const DisplayReading &reading) {
 }
 
 std::optional<Button> HeaterController::tick(uint32_t now_ms) {
-  if (!this->target_)
-    return {};
   if (!this->step_)
-    return this->start_next_step_(now_ms);
+    return this->next_step_(now_ms);
 
   Step &step = *this->step_;
   if (step.unsent > 0)
     return this->press_(now_ms);
+  if (step.for_timer())
+    return this->judge_timer_step_(now_ms);
 
   bool done = false;
   bool changed = false;
@@ -152,18 +293,105 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
   if (changed) {
     this->failures_ = 0;
   } else if (++this->failures_ > RETRIES) {
+    // The device's own Off isn't started again
+    if (this->own_off_ == OwnOff::OUTSIDE_WINDOW)
+      this->window_off_failed_ = true;
+    else if (this->own_off_ == OwnOff::NO_HEATER_TIMER)
+      this->timer_due_.reset();
     this->abandon_(step.button == Button::POWER  ? "Power not confirmed"
                    : step.button == Button::MODE ? "Mode not confirmed"
                                                  : "Set Temperature not confirmed");
     return {};
   }
   this->step_.reset();
-  return this->start_next_step_(now_ms);
+  return this->next_step_(now_ms);
+}
+
+// The failsafe comes before whatever else was asked for
+std::optional<Button> HeaterController::next_step_(uint32_t now_ms) {
+  if (this->timer_due_ && this->timer_due_->settled && this->in_window_() && !this->unread_ &&
+      !this->turning_off_()) {
+    const auto button = this->start_timer_step_(now_ms);
+    // Nothing to press: the Heater Timer is already right
+    if (button || this->timer_due_)
+      return button;
+  }
+  if (this->target_)
+    return this->start_command_step_(now_ms);
+  return {};
+}
+
+// One step towards a Heater Timer of the whole hours left until Latest Off
+std::optional<Button> HeaterController::start_timer_step_(uint32_t now_ms) {
+  const DisplayReading &shown = *this->reading_;
+  TimerDue &due = *this->timer_due_;
+
+  // Put back even if another is asked for: the command may never get that far
+  if (this->restore_temperature_ && shown.set_temperature && shown.set_temperature != this->restore_temperature_) {
+    const auto button = this->start_temperature_step_(*this->restore_temperature_, now_ms);
+    this->step_->restores = true;
+    return button;
+  }
+  if (due.failures > RETRIES) {
+    this->switch_off_(OwnOff::NO_HEATER_TIMER, "Turned off: Heater Timer could not be set");
+    // Kept, to try again if Home Assistant asks for heat before the Off is sent
+    due.failures = 0;
+    return this->start_command_step_(now_ms);
+  }
+
+  const int hours = std::clamp((this->latest_off_ - *this->minute_of_day_) / 60, 1, MAX_TIMER_HOURS);
+  const int running = shown.heater_timer.value_or(0);
+  // Before the device has tried, a timer on a Heater turned on there is theirs
+  if (running == hours || (running > 0 && due.at_heater && due.failures == 0)) {
+    this->timer_due_.reset();
+    this->restore_temperature_.reset();
+    return {};
+  }
+  this->restore_temperature_ = shown.set_temperature;
+  // A Timer press cancels one that's running. It's set on the next step.
+  return this->start_(Button::TIMER, running > 0 ? 1 : 1 + hours, now_ms);
+}
+
+std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
+  const Step &step = *this->step_;
+  const DisplayReading &shown = *this->reading_;
+  TimerDue &due = *this->timer_due_;
+
+  const bool restored =
+      step.restores && shown.set_temperature == *step.before.set_temperature + step.direction() * step.sent;
+  if (!restored && !step.due) {
+    this->abandon_if_not_read_(step.last_press_ms, step.confirm_ms(), now_ms);
+    return {};
+  }
+
+  if (step.restores) {
+    // Given up if the presses do nothing
+    if (shown.set_temperature == step.before.set_temperature)
+      this->restore_temperature_.reset();
+  } else if (step.hours() == 0) {
+    if (shown.heater_timer.value_or(0) > 0)
+      due.failures++;
+  } else if (shown.heater_timer == step.hours()) {
+    this->timer_due_.reset();
+    this->restore_temperature_.reset();
+  } else {
+    due.failures++;
+  }
+  this->step_.reset();
+  return this->next_step_(now_ms);
+}
+
+void HeaterController::switch_off_(OwnOff reason, const char *problem) {
+  if (problem != nullptr)
+    this->report_(problem);
+  this->finish_();
+  this->target_ = ClimateCommand{HvacMode::OFF, {}, {}};
+  this->own_off_ = reason;
 }
 
 // Compares the target with the Display, in the order Power, Mode, Set
 // Temperature, and starts on the first that differs
-std::optional<Button> HeaterController::start_next_step_(uint32_t now_ms) {
+std::optional<Button> HeaterController::start_command_step_(uint32_t now_ms) {
   const DisplayReading &shown = *this->reading_;
   ClimateCommand &target = *this->target_;
 
@@ -175,6 +403,12 @@ std::optional<Button> HeaterController::start_next_step_(uint32_t now_ms) {
       return {};
     }
     this->turning_on_ = want_lit;
+    // The window may have closed while this waited to be sent
+    if (want_lit && !this->in_window_()) {
+      this->refuse_turn_on_();
+      this->finish_();
+      return {};
+    }
     if (this->power_press_) {
       this->abandon_if_not_read_(this->power_press_->ms, this->power_press_->confirm_ms, now_ms);
       return {};
@@ -194,12 +428,18 @@ std::optional<Button> HeaterController::start_next_step_(uint32_t now_ms) {
   if (mode && shown.mode && shown.mode != mode)
     return this->start_(Button::MODE, 1, now_ms);
 
-  if (target.temperature && shown.set_temperature && shown.set_temperature != target.temperature) {
-    const int difference = *target.temperature - *shown.set_temperature;
-    return this->start_(difference > 0 ? Button::UP : Button::DOWN, std::min(std::abs(difference), MAX_BURST), now_ms);
+  if (target.temperature && shown.set_temperature) {
+    this->restore_temperature_.reset();
+    if (shown.set_temperature != target.temperature)
+      return this->start_temperature_step_(*target.temperature, now_ms);
   }
   this->finish_();
   return {};
+}
+
+std::optional<Button> HeaterController::start_temperature_step_(int set_temperature, uint32_t now_ms) {
+  const int difference = set_temperature - *this->reading_->set_temperature;
+  return this->start_(difference > 0 ? Button::UP : Button::DOWN, std::min(std::abs(difference), MAX_BURST), now_ms);
 }
 
 std::optional<Button> HeaterController::start_(Button button, int presses, uint32_t now_ms) {
@@ -216,17 +456,21 @@ std::optional<Button> HeaterController::press_(uint32_t now_ms) {
   step.sent++;
   step.unsent--;
   step.last_press_ms = now_ms;
-  return step.button;
+  return step.button == Button::TIMER && step.sent > 1 ? Button::UP : step.button;
 }
 
 // Past the time a press should have shown up, with no reading at all since
 void HeaterController::abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms) {
-  if (now_ms - pressed_ms >= confirm_ms + NOT_READ_MS)
+  if (now_ms - pressed_ms >= confirm_ms + NOT_READ_MS) {
+    this->unread_ = true;
     this->abandon_("Display not read");
+  }
 }
 
 void HeaterController::abandon_(const char *reason) {
-  this->report_(std::string(this->command_name_()) + " abandoned: " + reason);
+  // With no command, it was only the Heater Timer being set
+  if (this->target_)
+    this->report_(std::string(this->command_name_()) + " abandoned: " + reason);
   this->finish_();
 }
 
@@ -244,6 +488,7 @@ const char *HeaterController::command_name_() const {
 
 void HeaterController::finish_() {
   this->target_.reset();
+  this->own_off_.reset();
   this->step_.reset();
   this->failures_ = 0;
   this->turning_on_ = false;

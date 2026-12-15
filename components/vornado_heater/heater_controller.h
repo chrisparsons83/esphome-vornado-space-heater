@@ -2,7 +2,9 @@
 
 // The Heater controller: reaches what Home Assistant asks for by reading the
 // Display, pressing a step at a time and checking the result. The Display always
-// wins. No ESPHome dependency: it is also built and tested on the host.
+// wins, except that the Heater is kept to the Earliest On - Latest Off window and
+// given a Heater Timer. No ESPHome dependency: it is also built and tested on the
+// host.
 
 #include <cstdint>
 #include <optional>
@@ -52,9 +54,22 @@ class HeaterController {
   static constexpr uint32_t CONFIRM_MS = 4000;
   // Longer for an Off: the Display stays lit for an 8 s countdown
   static constexpr uint32_t OFF_CONFIRM_MS = 12000;
-  // Past either of those with no reading at all, the command is given up
+  // Past the time a press has to show up by this long, with no reading at all, the
+  // command is given up
   static constexpr uint32_t NOT_READ_MS = 10000;
   static constexpr int RETRIES = 2;
+  // The Heater Timer locks in 5 s after the last press, then has to be read
+  static constexpr uint32_t TIMER_CONFIRM_MS = 7000;
+  static constexpr int MAX_TIMER_HOURS = 12;
+  // After a turn-on at the Heater, the Heater Timer digits have to stay the same
+  // this long before they're touched, so a person can set their own
+  static constexpr uint32_t HEATER_SETTLE_MS = 10000;
+  // Longer than the countdown: a Display that is only counting down has blanked
+  // by then, and a Power press would turn the Heater back on
+  static constexpr uint32_t WINDOW_OFF_AFTER_MS = 10000;
+  // Longer in the Heater Timer's last hour: one set on the hour runs out up to a
+  // minute after Latest Off, and the time it took to set
+  static constexpr uint32_t LAST_HOUR_OFF_AFTER_MS = 90000;
 
   // Calls made while a command is in progress add to it
   void command(const ClimateCommand &command);
@@ -71,15 +86,22 @@ class HeaterController {
   // Minutes after midnight, or empty if the time isn't known
   void set_clock(std::optional<int> minute_of_day) { this->minute_of_day_ = minute_of_day; }
 
+  // The window the Heater may run in, in minutes after midnight
+  void set_earliest_on(int minute_of_day) { this->earliest_on_ = minute_of_day; }
+  void set_latest_off(int minute_of_day) { this->latest_off_ = minute_of_day; }
+
   // Empty until the Display has been read
   std::optional<ClimateState> climate_state() const;
 
   // Each new Last Problem, once. The Heater alerts blueprint matches on the
-  // wording, which keeps the three kinds apart ("time unknown" for HH:MM
+  // wording, which keeps the four kinds apart ("time unknown" for HH:MM
   // until the clock is known):
   //   "<command> abandoned: <reason> (HH:MM)"
   //   "<command> refused: <reason> (HH:MM)"
   //   "Command blocked: <reason> (HH:MM)"
+  // and, when the device switches the Heater off by itself, other than at Latest
+  // Off:
+  //   "Turned off: <reason> (HH:MM)"
   std::optional<std::string> take_problem();
 
  private:
@@ -96,13 +118,39 @@ class HeaterController {
     bool due{false};
     // An Off has blanked the Display
     bool blanked{false};
+    // Puts back a Set Temperature that setting the Heater Timer moved
+    bool restores{false};
+
+    // Part of setting the Heater Timer, rather than of a command
+    bool for_timer() const { return this->button == Button::TIMER || this->restores; }
 
     // +1 for a + press, -1 for a −
     int direction() const { return this->button == Button::UP ? 1 : -1; }
 
+    // Of a TIMER step: a Timer press, then + once for each of these
+    int hours() const { return this->sent + this->unsent - 1; }
+
     uint32_t confirm_ms() const {
+      if (this->button == Button::TIMER)
+        return TIMER_CONFIRM_MS;
       return this->button == Button::POWER && this->before.lit ? OFF_CONFIRM_MS : CONFIRM_MS;
     }
+  };
+
+  // Why the device is switching the Heater off by itself
+  enum class OwnOff { NO_HEATER_TIMER, OUTSIDE_WINDOW };
+
+  // The Heater has been turned on, and is owed a Heater Timer
+  struct TimerDue {
+    // Turned on or changed by a person, or already on after a restart: a Heater
+    // Timer it has is left alone
+    bool at_heater{false};
+    // The Heater Timer on the Display, since when, and whether that's long enough
+    std::optional<int> shown{};
+    uint32_t since_ms{0};
+    bool settled{true};
+    // Presses that ended without the Display showing what they should
+    int failures{0};
   };
 
   // A Power press whose result hasn't been seen. It outlives an abandoned
@@ -114,9 +162,21 @@ class HeaterController {
   };
 
   bool accepts_(const ClimateCommand &command);
+  bool turning_off_() const { return this->target_ && this->target_->hvac_mode == HvacMode::OFF; }
+  bool in_window_() const;
+  // Why Home Assistant can't turn the Heater on now, or null
+  const char *turn_on_refusal_() const;
+  void refuse_turn_on_();
+  void owe_timer_at_heater_(const DisplayReading &reading, uint32_t now_ms);
+  void enforce_window_(uint32_t now_ms);
   bool explains_(const DisplayReading &reading);
   std::optional<Button> press_(uint32_t now_ms);
-  std::optional<Button> start_next_step_(uint32_t now_ms);
+  std::optional<Button> next_step_(uint32_t now_ms);
+  std::optional<Button> start_timer_step_(uint32_t now_ms);
+  void switch_off_(OwnOff reason, const char *problem);
+  std::optional<Button> judge_timer_step_(uint32_t now_ms);
+  std::optional<Button> start_command_step_(uint32_t now_ms);
+  std::optional<Button> start_temperature_step_(int set_temperature, uint32_t now_ms);
   std::optional<Button> start_(Button button, int presses, uint32_t now_ms);
   void abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms);
   void abandon_(const char *reason);
@@ -130,6 +190,27 @@ class HeaterController {
   std::optional<float> shed_sensor_temperature_;
   std::optional<int> minute_of_day_;
   std::optional<std::string> problem_;
+  int earliest_on_{6 * 60};
+  int latest_off_{17 * 60};
+  std::optional<TimerDue> timer_due_;
+  // What the Set Temperature was before setting the Heater Timer, until that's
+  // done: + presses raise it if the Timer press is lost. It outlives timer_due_,
+  // so a Heater switched off meanwhile has it put back at the next turn-on.
+  std::optional<int> restore_temperature_;
+  // Set while the target is the device's own Off
+  std::optional<OwnOff> own_off_;
+  // Given up for want of a reading: nothing is pressed until there is one
+  bool unread_{false};
+  // When the Display was first read lit outside the window
+  std::optional<uint32_t> outside_since_ms_;
+  // The Heater Timer has gone from the Display since then
+  bool timer_gone_outside_{false};
+  // This run has been in the window, or has been reported for not being
+  bool run_accounted_for_{false};
+  // This run had started before the controller did, so who started it isn't known
+  bool on_at_restart_{false};
+  // The Off outside the window never took, so it isn't sent again
+  bool window_off_failed_{false};
 
   // What the command in progress is reaching for
   std::optional<ClimateCommand> target_;
