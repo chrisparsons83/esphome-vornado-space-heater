@@ -1,0 +1,169 @@
+blueprint:
+  name: Heater alerts
+  author: chrisparsons83
+  domain: automation
+  min_version: 2026.11.0
+  source_url: https://github.com/chrisparsons83/esphome-vornado-space-heater/blob/main/blueprints/automation/heater_alerts.yaml
+  description: >-
+    Sends a notification when the shed Heater needs attention. It is kept apart from the Morning Check, so you
+    can use either on its own.
+
+
+    Each case has its own trigger (see its id in the automation's **Traces**):
+
+
+    - `abandoned`: the device gave up on a command part-way, such as a press that never showed up or a
+      Display that changed at the Heater. Last Problem says "... abandoned: ...".
+
+    - `display_unreadable`: the **Display readable** sensor has been off for more than 5 minutes while the
+      climate entity's last state wasn't off, so the Heater may be running unsupervised.
+
+    - `offline`: the climate entity has been unavailable for longer than the **Offline delay**. Only the
+      Heater Timer is protecting the shed then.
+
+    - `timer_not_set`: the Heater Timer couldn't be set and the device switched the Heater back off. Last
+      Problem says "Turned off: Heater Timer could not be set".
+
+    - `outside_window`: the device switched off a turn-on made at the Heater outside the Earliest On to
+      Latest Off window. Last Problem says "Turned off: turned on at the Heater outside the window".
+
+
+    It does **not** notify for a refused remote turn-on, including a refusal of the Morning Check's turn-on.
+    That is recorded in Last Problem ("Turn-on refused: ...") and nowhere else. A command blocked because the
+    Display can't be read ("Command blocked: ...") doesn't notify either: the `display_unreadable` case
+    covers that.
+
+
+    The Last Problem cases look at its wording, so they fire when Last Problem changes. Two identical
+    problems in the same minute look the same and give one notification. A Last Problem that arrives while
+    the device was unavailable, such as the old one sent again when Home Assistant reconnects, is ignored.
+  input:
+    notify_target:
+      name: Notify target
+      description: >-
+        The notify action to send to, for example `notify.mobile_app_your_phone`. It is called with a title
+        and a message.
+      selector:
+        text:
+    climate_entity:
+      name: Heater
+      description: The Heater's climate entity.
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    display_readable:
+      name: Display readable
+      description: The device's **Display readable** diagnostic entity.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    last_problem:
+      name: Last Problem
+      description: The device's **Last Problem** text sensor.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    offline_delay:
+      name: Offline delay
+      description: How long the device must be unavailable before you are notified.
+      default:
+        hours: 0
+        minutes: 10
+        seconds: 0
+      selector:
+        duration:
+
+# Every case fires on its own trigger id. Cases arriving together are sent one after the other.
+mode: queued
+max: 10
+
+triggers:
+  # Last Problem is one text line, and a state trigger can't match part of it. So each of these three fires on
+  # any change and the conditions below keep the one whose wording matches.
+  - trigger: state
+    id: abandoned
+    entity_id: !input last_problem
+  - trigger: state
+    id: timer_not_set
+    entity_id: !input last_problem
+  - trigger: state
+    id: outside_window
+    entity_id: !input last_problem
+  - trigger: state
+    id: display_unreadable
+    entity_id: !input display_readable
+    to: "off"
+    for:
+      minutes: 5
+  - trigger: state
+    id: offline
+    entity_id: !input climate_entity
+    to: unavailable
+    for: !input offline_delay
+
+variables:
+  climate_entity: !input climate_entity
+  notify_target: !input notify_target
+  problem: "{{ trigger.to_state.state if trigger.to_state else '' }}"
+  message: >-
+    {% if trigger.id == 'abandoned' %}
+    A command was abandoned. {{ problem }}
+    {% elif trigger.id == 'timer_not_set' %}
+    The Heater Timer couldn't be set, so the Heater was switched off. {{ problem }}
+    {% elif trigger.id == 'outside_window' %}
+    The Heater was turned on at the Heater outside its hours, so it was switched off. {{ problem }}
+    {% elif trigger.id == 'display_unreadable' %}
+    The Display has been unreadable for over 5 minutes and the last state read was
+    {{ states(climate_entity) }}. The Heater may be running unsupervised.
+    {% else %}
+    The Heater's device has been offline for over {{ (trigger.for.total_seconds() / 60) | round(0) | int }}
+    minutes. Only the Heater Timer is protecting the shed.
+    {% endif %}
+
+conditions:
+  - condition: or
+    conditions:
+      # A Last Problem only counts when it was published by a device that was available. The old one is sent
+      # again when Home Assistant reconnects, and that is not a new problem.
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: abandoned
+          - condition: template
+            value_template: "{{ trigger.from_state is not none and trigger.from_state.state != 'unavailable' }}"
+          - condition: template
+            value_template: "{{ ' abandoned: ' in problem }}"
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: timer_not_set
+          - condition: template
+            value_template: "{{ trigger.from_state is not none and trigger.from_state.state != 'unavailable' }}"
+          - condition: template
+            value_template: "{{ 'Turned off: Heater Timer could not be set' in problem }}"
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: outside_window
+          - condition: template
+            value_template: "{{ trigger.from_state is not none and trigger.from_state.state != 'unavailable' }}"
+          - condition: template
+            value_template: "{{ 'Turned off: turned on at the Heater outside the window' in problem }}"
+      # Only while the last state read wasn't off. An unavailable device is the offline case instead.
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: display_unreadable
+          - condition: template
+            value_template: "{{ states(climate_entity) not in ['off', 'unavailable'] }}"
+      - condition: trigger
+        id: offline
+
+actions:
+  - action: "{{ notify_target }}"
+    data:
+      title: Shed heater
+      message: "{{ message | trim }}"
