@@ -157,10 +157,10 @@ esp32_camera:
   # Image settings (optimized for reading the Display)
   # Every frame is this size: the window below is scaled to fill it
   resolution: QVGA
-  # The part of the frame that's kept, cropped to the LCD. In QVGA pixels of the
-  # full picture. Provisional (the middle half) until the mount exists: to see
-  # the full picture while aiming, use 0, 0, 320, 240. Keep the 4:3 shape, and
-  # no smaller than 100 x 75, or the OV3660 can't fill the frame.
+  # The part of the picture that's kept, in QVGA pixels. The full picture, not a
+  # crop to the LCD: the margin around it is what lets the edge checks catch a
+  # camera that has moved (ADR 0001). A crop must keep the 4:3 shape and be no
+  # smaller than 100 x 75, or the OV3660 can't fill the frame.
   window:
     offset_x: 0
     offset_y: 0

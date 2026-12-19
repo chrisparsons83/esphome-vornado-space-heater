@@ -17,6 +17,8 @@ namespace vornado_heater {
 
 class SimulatedHeater {
  public:
+  // The real countdown blanks about 9 s after the press: rounded up, so the
+  // controller is tested against the longer case
   static constexpr uint32_t COUNTDOWN_MS = 10000;
   // A Heater Timer being set locks in this long after the last press
   static constexpr uint32_t TIMER_LOCK_MS = 5000;

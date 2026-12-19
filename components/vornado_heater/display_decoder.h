@@ -11,7 +11,7 @@
 namespace esphome {
 namespace vornado_heater {
 
-// An 8-bit grayscale crop of the LCD, row by row. The pixels are borrowed.
+// An 8-bit grayscale camera frame, row by row. The pixels are borrowed.
 struct Frame {
   const uint8_t *pixels;
   int width;

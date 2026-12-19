@@ -38,13 +38,15 @@ press Mode;                                           both high_heat_68
 press Mode;                                           both fan_only
 press Mode; press %2B; press %2B; press %2B; press %2B; both low_heat_72
 press -; press -; press -; press -
-press Timer; press %2B; press %2B; press %2B; sleep 6; both low_heat_68_timer_3
+# With a Heater Timer running, the #22 capture showed a Set Temperature of 69,
+# so these are named for it. Check each snapshot, and rename any that differ.
+press Timer; press %2B; press %2B; press %2B; sleep 6; both low_heat_69_timer_3
 cancel_timer
-press Timer; press -; sleep 6;                        both low_heat_68_timer_12
+press Timer; press -; sleep 6;                        both low_heat_69_timer_12
 cancel_timer
-press Mode; press Timer; press -; sleep 6;            both high_heat_68_timer_12
+press Mode; press Timer; press -; sleep 6;            both high_heat_69_timer_12
 cancel_timer; press Mode; press Mode; sleep 4
-press Timer; press -; press -; press -; sleep 6;      both low_heat_68_timer_10
+press Timer; press -; press -; press -; sleep 6;      both low_heat_69_timer_10
 cancel_timer
 # Off: snapshots as fast as they come, through the countdown
 curl -s -m 5 -u "$USER_:$PASS" -X POST -d '' -o /dev/null "http://$DEVICE/button/Power/press"
