@@ -385,20 +385,41 @@ TEST_CASE("Last Problem says when the clock isn't known") {
 }
 
 // ---------------------------------------------------------------------------
-// The off countdown
+// The off Countdown
 // ---------------------------------------------------------------------------
 
 TEST_CASE("An Off isn't retried during its countdown") {
   Rig rig = on_rig();
   rig.command(set_hvac(HvacMode::OFF));
-  rig.run(7000);
-  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  rig.run(9000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
   rig.settle();
   CHECK(rig.heater.sent().size() == 1);
   CHECK(rig.problems.empty());
 }
 
-TEST_CASE("A turn-on during the countdown waits for the Off to be confirmed") {
+TEST_CASE("A Heater counting down after an Off shows as off, keeping its Set Temperature") {
+  Rig rig = on_rig(Mode::HIGH_HEAT, 72);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(5000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK_FALSE(rig.shown().preset.has_value());
+  CHECK(rig.shown().target_temperature == 72);
+}
+
+TEST_CASE("A Heater switched off at the Heater shows as off during its countdown") {
+  Rig rig = on_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.run(4000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A turn-on during the Countdown waits for the Off to be confirmed") {
   Rig rig = on_rig();
   rig.command(set_hvac(HvacMode::OFF));
   rig.run(2000);
@@ -407,7 +428,7 @@ TEST_CASE("A turn-on during the countdown waits for the Off to be confirmed") {
   CHECK(rig.heater.on());
   REQUIRE(rig.heater.presses(Button::POWER) == 2);
   CHECK(rig.heater.sent()[1].button == Button::POWER);
-  CHECK(rig.heater.sent()[1].ms - rig.heater.sent()[0].ms >= 12000);
+  CHECK(rig.heater.sent()[1].ms - rig.heater.sent()[0].ms >= HeaterController::OFF_CONFIRM_MS);
   CHECK(rig.problems.empty());
 }
 
@@ -513,11 +534,11 @@ TEST_CASE("A Set Temperature changed at the Heater during a Mode step ends the c
   CHECK(rig.problems == std::vector<std::string>{"Mode change abandoned: Display changed at the Heater (07:00)"});
 }
 
-TEST_CASE("A Mode changed at the Heater during an Off's countdown ends the command") {
+TEST_CASE("A Mode changed at the Heater during an Off's Countdown ends the command") {
   Rig rig = on_rig(Mode::LOW_HEAT);
   rig.command(set_hvac(HvacMode::OFF));
   rig.run(3000);
-  // Turned back on, then a different Mode, before the countdown is over
+  // Turned back on, then a different Mode, before the Countdown is over
   rig.heater.press_at_heater(Button::POWER, rig.now);
   rig.heater.press_at_heater(Button::MODE, rig.now);
   rig.settle();
@@ -530,7 +551,8 @@ TEST_CASE("A Mode changed at the Heater during an Off's countdown ends the comma
 TEST_CASE("Turned back on at the Heater after our Off blanked the Display") {
   Rig rig = on_rig();
   rig.command(set_hvac(HvacMode::OFF));
-  rig.run(10000);  // the countdown is over, the Off not yet confirmed
+  // The Countdown is over and 2 blank frames have been read, but the Off is not yet confirmed
+  rig.run(SimulatedHeater::COUNTDOWN_MS + 3000);
   REQUIRE_FALSE(rig.heater.display(rig.now).lit);
   rig.heater.press_at_heater(Button::POWER, rig.now);
   rig.settle();
@@ -894,7 +916,7 @@ TEST_CASE("A change at the Heater doesn't stop the Off at Latest Off") {
   Rig rig = heating_rig();
   at(rig, 17, 0);
   rig.heater.drop_next(Button::POWER);
-  rig.run(12000);
+  rig.run(HeaterController::OFF_CONFIRM_MS + 1000);
   REQUIRE(rig.heater.presses(Button::POWER) == 2);
   rig.heater.press_at_heater(Button::MODE, rig.now);
   rig.settle();
@@ -903,7 +925,7 @@ TEST_CASE("A change at the Heater doesn't stop the Off at Latest Off") {
 }
 
 TEST_CASE("A Heater switched off just before Latest Off isn't toggled back on") {
-  // The countdown is still lit
+  // The Countdown is still lit
   Rig rig = heating_rig();
   at(rig, 16, 59);
   rig.run(3000);
@@ -991,6 +1013,19 @@ TEST_CASE("A turn-on at the Heater outside the window is switched off") {
     CHECK(rig.problems == std::vector<std::string>{
                               std::string("Turned off: turned on at the Heater outside the window (") + time.shown +
                               ")"});
+  }
+}
+
+TEST_CASE("A Heater switched off at the Heater outside the window isn't pressed on during its countdown") {
+  for (uint32_t off_after_ms : {1000u, 5000u, 8000u, 12000u}) {
+    CAPTURE(off_after_ms);
+    Rig rig = off_rig_at(17, 30);
+    rig.heater.press_at_heater(Button::POWER, rig.now);
+    rig.run(off_after_ms);
+    rig.heater.press_at_heater(Button::POWER, rig.now);
+    rig.settle();
+    CHECK_FALSE(rig.heater.on());
+    CHECK(rig.heater.presses(Button::POWER) == 0);
   }
 }
 
@@ -1159,7 +1194,7 @@ TEST_CASE("A Heater turned on at the Heater before the clock syncs gets its Heat
   CHECK(rig.heater.timer(rig.now) == 8);
 }
 
-TEST_CASE("A turn-on during an Off's countdown is still refused after Latest Off") {
+TEST_CASE("A turn-on during an Off's Countdown is still refused after Latest Off") {
   Rig rig = heating_rig();
   at(rig, 17, 30);
   rig.command(set_hvac(HvacMode::OFF));

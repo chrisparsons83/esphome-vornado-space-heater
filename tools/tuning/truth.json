@@ -1,0 +1,108 @@
+{
+ "low_heat_68_bright": {
+  "display": "71",
+  "set": "68",
+  "mode": "low_heat"
+ },
+ "low_heat_68_dim": {
+  "display": "71",
+  "set": "68",
+  "mode": "low_heat"
+ },
+ "high_heat_68_bright": {
+  "display": "71",
+  "set": "68",
+  "mode": "high_heat"
+ },
+ "high_heat_68_dim": {
+  "display": "71",
+  "set": "68",
+  "mode": "high_heat"
+ },
+ "fan_only_bright": {
+  "display": "71",
+  "set": "FA",
+  "mode": "fan_only"
+ },
+ "fan_only_dim": {
+  "display": "71",
+  "set": "FA",
+  "mode": "fan_only"
+ },
+ "low_heat_72_bright": {
+  "display": "71",
+  "set": "72",
+  "mode": "low_heat"
+ },
+ "low_heat_72_dim": {
+  "display": "71",
+  "set": "72",
+  "mode": "low_heat"
+ },
+ "low_heat_69_timer_3_bright": {
+  "display": "71",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": " 3"
+ },
+ "low_heat_69_timer_3_dim": {
+  "display": "71",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": " 3"
+ },
+ "low_heat_69_timer_12_bright": {
+  "display": "70",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": "12"
+ },
+ "low_heat_69_timer_12_dim": {
+  "display": "66",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": "12"
+ },
+ "high_heat_69_timer_12_bright": {
+  "display": "68",
+  "set": "69",
+  "mode": "high_heat",
+  "timer": "12"
+ },
+ "high_heat_69_timer_12_dim": {
+  "display": "70",
+  "set": "69",
+  "mode": "high_heat",
+  "timer": "12"
+ },
+ "low_heat_69_timer_10_bright": {
+  "display": "71",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": "10"
+ },
+ "low_heat_69_timer_10_dim": {
+  "display": "72",
+  "set": "69",
+  "mode": "low_heat",
+  "timer": "10"
+ },
+ "off": {
+  "off": true
+ },
+ "countdown_8": {
+  "countdown": "8"
+ },
+ "countdown_7": {
+  "countdown": "7"
+ },
+ "countdown_6": {
+  "countdown": "6"
+ },
+ "countdown_4": {
+  "countdown": "4"
+ },
+ "countdown_3": {
+  "countdown": "3"
+ }
+}

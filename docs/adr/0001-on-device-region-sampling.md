@@ -12,7 +12,8 @@ The device itself reads the Heater's Display. It checks the brightness of fixed 
 
 ## Consequences
 
-- Frames are captured as JPEG, cropped to the LCD with `window:`, and decoded to grayscale on the device, so the HA camera stream still works.
-- Region coordinates are fixed values in the YAML. If the mount moves, they must be re-tuned from a snapshot and pushed with an OTA update.
+- Frames are captured as JPEG and decoded to grayscale on the device, so the HA camera stream still works. The camera keeps its full frame rather than cropping to the LCD, so there is room around the LCD when the mount moves, and runs at fixed exposure and gain, so a region's brightness depends on the Display and not on the rest of the frame.
+- Thresholds are percentages of the frame's backlight level, not brightnesses. The Display dims to about half 20 s after a press, which makes a lit segment on the bright Display as bright as the background of the dimmed one: no fixed threshold reads both.
+- Region coordinates are fixed values in the YAML. Strips just outside and inside the LCD's edges catch a camera moved 3 px or more, and the regions are sized to read right at anything less, so a moved camera makes the Display unreadable rather than wrong. If the mount moves, the regions must be re-tuned from snapshots and pushed with an OTA update.
 - The device publishes interpreted values: Display lit, Room Temperature, Set Temperature, Mode, Heater Timer, and a Display-readable diagnostic. It samples about once a second and publishes a value only when it changes and the same value was read on 2 frames in a row.
-- For about 8 s after Off, the Heater reads as on, because the Display stays lit during the countdown.
+- The Countdown after an Off is recognised (one digit and nothing else lit) and read as off, though the Display is still lit.

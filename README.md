@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers the Heater as one climate entity, and enforces the Earliest On–Latest Off window. The [glossary](GLOSSARY.md) defines these terms, and the [ADRs](docs/adr/) hold the decisions. The region map and camera window are still provisional, measured on phone photos, so the readings and the climate entity mean nothing until they're re-tuned through the mount (see [Re-tuning the region map](#re-tuning-the-region-map)). On every push, CI runs the tests and validates and compiles the firmware.
+The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers the Heater as one climate entity, and enforces the Earliest On–Latest Off window. The [glossary](GLOSSARY.md) defines these terms, and the [ADRs](docs/adr/) hold the decisions. The region map is tuned on snapshots through the mount; it has to be re-tuned whenever the camera moves (see [Re-tuning the region map](#re-tuning-the-region-map)). On every push, CI runs the tests and validates and compiles the firmware.
 
 ## Where things live
 
@@ -14,6 +14,7 @@ The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers
 - **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg). The camera, glare roof, roof box, IR bracket and DHT22 clip are all described there.
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
 - **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder, stabiliser and Heater controller, with their host tests (and a simulated heater) in [`test/`](test/), and the ESPHome code that connects them to the camera, IR and entities.
+- **Tuning tools:** [`tools/tuning/`](tools/tuning/), the scripts that capture snapshots over IR and fit the region map to them (see [Re-tuning the region map](#re-tuning-the-region-map)).
 - **Bench IR check:** [`bench-ir.yaml`](bench-ir.yaml), `heater-cam.yaml` plus the EK8477 receiver for reading IR codes back. A bench tool, not firmware.
 - **Blueprint checklists:** [Morning Check](docs/morning-check-acceptance.md) and [Heater alerts](docs/heater-alerts-acceptance.md), manual acceptance steps to run in Home Assistant.
 - **Early build log:** [`PLAN.md`](PLAN.md) (superseded).
@@ -93,18 +94,23 @@ If WiFi fails, the device opens a fallback hotspot called `heater-cam-fallback`,
 
 ## Re-tuning the region map
 
-The region map in [`heater-cam.yaml`](heater-cam.yaml) is provisional: it was measured on phone photos (`test/phone_photo_region_map.h`). It has to be re-measured through the mount whenever the camera moves or is refocused, and the readings can't be trusted until it is. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values.
+The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. It has to be re-tuned whenever the camera moves or is refocused: a camera moved 3 px or more makes the Display read as unreadable, and every command is blocked until it's re-tuned. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values.
 
-Each region is `[x, y, width, height, threshold]`, in pixels of the decoded frame.
+Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 frame. Backlight patches are judged by brightness. Everything else is judged against the *backlight level*, the mean of the backlight patches, and its threshold is a percentage of it, because the Heater dims its backlight to about half 20 s after the last press. The scripts in [`tools/tuning/`](tools/tuning/) do the measuring; the map itself lives in `tools/tuning/region_map.json`.
 
-1. **Aim.** Set the camera `window` to the whole picture, `offset_x: 0`, `offset_y: 0`, `width: 320`, `height: 240`, and push it by OTA.
-2. **Snapshot.** Open the snapshot port in a browser: `http://<device>:8081/`. The snapshot is the frame the decoder reads, so you measure the regions on it.
-3. **Pick the crop.** On that snapshot, choose the window that keeps the LCD and the Mode labels, keeps 4:3 and is at least 100 × 75. Set it, push it by OTA, then take a new snapshot: the coordinates change when the window does, so measure on the one with the final window in place.
-4. **Measure.** From the snapshot, update each `[x, y, width, height]` in `heater-cam.yaml`: every digit segment, Mode label, backlight patch and alignment mark.
-5. **Set thresholds.** A digit segment or Mode label reads as on when its mean brightness is *below* its threshold, so put the threshold between a lit segment and an unlit one. A backlight patch reads as lit when it is *at or above* its threshold. `blank_ceiling` must sit above every backlight patch of a blank Display and at or below every backlight threshold: if no patch is lit but one is at or above `blank_ceiling`, the Display reads as unreadable. The two alignment marks follow the same rule as the segments, dark below the threshold, and a moved camera shows up as them not reading dark, so the Display reads as unreadable. A digit segment, Mode label or alignment mark at or above `glare` is washed out, and the Display reads as unreadable too. Backlight patches are not checked against `glare`.
-6. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`.
-7. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device (and the Set Temperature and Mode on the climate entity), and with **Last Problem** after a command.
-8. **Keep it.** Commit the snapshots and the final region map. The host tests still read the phone-photo fixtures (see [`test/fixtures/README.md`](test/fixtures/README.md)), so they have to be switched to the mount snapshots as well.
+1. **Aim.** Open the snapshot port, `http://<device>:8081/`, and move the camera until the whole LCD is in the frame, with a margin on each side if you can. The snapshot is the frame the decoder reads.
+2. **Capture.** With the Heater on in Low Heat at 68 and no Heater Timer, run `tools/tuning/capture.sh secrets.yaml snapshots heater-cam.local`. It steps the Heater through every state over IR and takes each one bright and dimmed, then the Countdown and the blank Display, and leaves the Heater as it found it.
+3. **Convert.** Turn the snapshots into fixtures: `uv run --with pillow python tools/tuning/to_pgm.py snapshots/low_heat_68_dim.jpg test/fixtures/low_heat_68_dim.pgm ...`. Name the fixtures as [`test/fixtures/README.md`](test/fixtures/README.md) does, and pick Countdown frames that show as many different digits as the capture caught, with 1 among them if it can be found before the backlight fades.
+4. **Write down what each shows.** In a truth file, give each fixture's Display Temperature, Set Temperature (or FA), Mode and Heater Timer, read off the snapshot by eye (the Display Temperature changes as the shed warms). The format is in `fit.py`.
+5. **Move the map.** If the camera moved, shift the regions in `region_map.json` roughly onto the new snapshots first: `fit.py` only searches 3 px around each one. Place the three alignment strips 1 px wide just outside the LCD's left, top and bottom edges, and the `left_edge` strip just inside the left edge, so that each reads the same with the camera 2 px off and different at 3 px.
+6. **Fit.** Run `python3 tools/tuning/fit.py tools/tuning/region_map.json tools/tuning/truth.json test/fixtures --fit tools/tuning/region_map.json`. It re-centres each segment for the camera being up to 2 px off and sets every threshold midway between dark and unlit. Check the margins it reports: a segment's should be well above 10, and a Mode label's 5–10 is as good as they get.
+7. **Render.** Run `python3 tools/tuning/render.py tools/tuning/region_map.json`. It writes the map into `heater-cam.yaml` and `test/mount_region_map.h`.
+8. **Test.** Run `make test`. Update the expected readings at the top of `test/test_display_decoder.cpp` to match the truth file. The knock tests check that no slide of the camera reads a wrong value.
+9. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`.
+10. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device (and the Set Temperature and Mode on the climate entity), and with **Last Problem** after a command.
+11. **Keep it.** Commit the fixtures, `region_map.json`, `heater-cam.yaml` and `test/mount_region_map.h` together.
+
+The camera runs at fixed exposure and gain (`aec_value`, `agc_value` and `contrast` in `heater-cam.yaml`). If they change, re-tune: the bright Display should stay well below `glare` (235) and the dimmed one well above the backlight thresholds.
 
 ## Host tests
 
