@@ -309,7 +309,7 @@ TEST_CASE("Nothing is remembered between frames") {
   CHECK(decode(lit).set_temperature == 68);
 }
 
-TEST_CASE("A camera slid by (dx, dy) reads as at rest once the region map is offset by (dx, dy)") {
+TEST_CASE("A camera slid by (dx, dy) reads as at rest once the Region offset is (dx, dy)") {
   const Image image = Image::load("high_heat_69_timer_12_dim");
   const DisplayReading at_rest = decode(image);
   for (int dy : {-20, -7, -3, 0, 4, 11, 20})

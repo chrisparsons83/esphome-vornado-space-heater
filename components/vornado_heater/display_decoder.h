@@ -80,7 +80,7 @@ struct RegionOffset {
   bool operator==(const RegionOffset &other) const { return x == other.x && y == other.y; }
 };
 
-// The map with every region moved by the offset: backlight patches, alignment
+// The map with every region moved by the Region offset: backlight patches, alignment
 // marks, digit segments and Mode labels alike
 RegionMap shifted_region_map(const RegionMap &map, RegionOffset offset);
 

@@ -67,9 +67,9 @@ class VornadoHeater : public Component, public camera::CameraListener {
   void update_times_();
   void press_(Button button);
   void report_problem_();
-  // The offset the Region offset entities hold
+  // The Region offset the entities hold
   RegionOffset region_offset_() const;
-  // Writes an offset to the Region offset entities, which keep it
+  // Writes a Region offset to the entities, which keep it
   void set_region_offset_(RegionOffset offset);
 
   RegionMap region_map_{};

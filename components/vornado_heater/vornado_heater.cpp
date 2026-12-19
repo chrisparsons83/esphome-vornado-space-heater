@@ -167,15 +167,10 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
   if (!frame)
     return;
   // A camera that has slid is realigned before the frame is read (ADR 0001)
-  RegionOffset offset = this->region_offset_();
-  const Realignment realignment = realign(*frame, this->region_map_, offset);
-  if (realignment.outcome == RealignOutcome::FOUND) {
-    offset = realignment.offset;
+  const RegionOffset current = this->region_offset_();
+  const RegionOffset offset = realign_frame(*frame, this->region_map_, current, this->controller_);
+  if (!(offset == current))
     this->set_region_offset_(offset);
-    const std::string message = realigned_message(offset);
-    ESP_LOGI(TAG, "%s", message.c_str());
-    this->controller_.note_problem(message);
-  }
   const DisplayReading reading = decode_display(*frame, shifted_region_map(this->region_map_, offset));
   ESP_LOGV(TAG, "Frame %dx%d: readable %s, lit %s", frame->width, frame->height, YESNO(reading.readable),
            YESNO(reading.lit));

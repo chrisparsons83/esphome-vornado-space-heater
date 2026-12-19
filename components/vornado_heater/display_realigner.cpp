@@ -80,6 +80,14 @@ Realignment realign(const Frame &frame, const RegionMap &map, RegionOffset curre
   });
 }
 
+RegionOffset realign_frame(const Frame &frame, const RegionMap &map, RegionOffset current,
+                           HeaterController &controller) {
+  const Realignment realignment = realign(frame, map, current);
+  if (realignment.outcome == RealignOutcome::FOUND)
+    controller.note_problem(realigned_message(realignment.offset));
+  return realignment.offset;
+}
+
 std::string realigned_message(RegionOffset offset) {
   const auto signed_text = [](int value) {
     return std::string(value < 0 ? "\u2212" : "+") + std::to_string(std::abs(value));
