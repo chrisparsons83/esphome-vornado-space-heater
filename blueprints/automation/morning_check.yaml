@@ -132,8 +132,6 @@ blueprint:
         - wed
         - thu
         - fri
-        - sat
-        - sun
       selector:
         select:
           multiple: true

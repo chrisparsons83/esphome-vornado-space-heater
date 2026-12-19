@@ -26,7 +26,7 @@ _Avoid_: Room Temperature (for this reading specifically)
 
 **Earliest On**: The time of day before which the Heater may not run. Together with Latest Off it bounds the window in which the Heater may be on. Outside that window, turn-ons are refused, and the controller switches the Heater off if something else turns it on.
 
-**Morning Check**: The series of Check Points each morning that turns the Heater on if the shed is cold. It turns the Heater on at most once a day, and it is finished for the day once the Heater has been on at all, whoever turned it on.
+**Morning Check**: The series of Check Points that turns the Heater on if the shed is cold, on the mornings of its chosen days (normally Monday to Friday). It turns the Heater on at most once a day, and it is finished for the day once the Heater has been on at all, whoever turned it on.
 _Avoid_: Cold-check automation
 
 **Check Point**: A time of day paired with a cold threshold. If, at that time, the Heater is off and the Shed Sensor Temperature is below the threshold, the Heater is turned on. Later Check Points usually have higher thresholds, so a colder shed starts warming earlier.

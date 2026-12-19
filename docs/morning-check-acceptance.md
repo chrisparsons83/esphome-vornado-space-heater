@@ -15,17 +15,18 @@ The blueprint is `blueprints/automation/morning_check.yaml`.
   - [ ] Check Point 3: blank time (the threshold's default is only used once a time is set)
   - [ ] Turn-on preset: High Heat
   - [ ] Set Temperature: 68 °F
-  - [ ] Days of the week: all seven
-- [ ] To test without waiting for the morning, set Check Point times a few minutes ahead. Put the defaults back after.
-      Check each result in the automation's **Traces** (a skipped Check Point stops at its failed condition) and on
-      the Heater's **Last Problem**.
+  - [ ] Days of the week: Monday to Friday
+- [ ] To test without waiting for the morning, set Check Point times a few minutes ahead. Put the defaults back after,
+      including Days of the week. Check each result in the automation's **Traces** (a skipped Check Point stops at its
+      failed condition) and on the Heater's **Last Problem**.
 - [ ] Make "cold" and "warm" by comparing the Shed Sensor Temperature with a threshold you set (for example
       a threshold of 90 °F for cold and 0 °F for warm), rather than waiting for the weather.
 
 ## Cases
 
-Each case starts with the Heater off and not yet on today, unless it says otherwise. To start again after a case that
-turned the Heater on, turn it off and reload the History stats helper (or test on another day).
+Each case starts with the Heater off and not yet on today, and with today ticked under **Days of the week** (on a
+weekend, tick it first), unless it says otherwise. To start again after a case that turned the Heater on, turn it off
+and reload the History stats helper (or test on another day).
 
 - [ ] **Turns on when cold.** Shed Sensor Temperature below the threshold. At the Check Point time the Heater turns on
       with the chosen preset and Set Temperature, and the Heater Timer is set. It does so only at that time, not
@@ -45,8 +46,8 @@ turned the Heater on, turn it off and reload the History stats helper (or test o
 - [ ] **Skip on an unavailable sensor, later Check Points still run.** Make the Shed Sensor Temperature unavailable
       (unplug the sensor or disable the entity) at Check Point 1 and bring it back, cold, before Check Point 2.
       Check Point 1 is skipped and Check Point 2 turns the Heater on. Repeat with `unknown`.
-- [ ] **Days of the week.** Untick today and set a Check Point a few minutes ahead, cold. Nothing happens. Tick it
-      again and the next Check Point turns the Heater on.
+- [ ] **Days of the week.** Untick today and set a Check Point a few minutes ahead, cold. Nothing happens. Tick today
+      again and move the Check Point a few minutes ahead again. It turns the Heater on.
 - [ ] **Blank Check Point.** Check Point 3 with no time never fires. Give it a time and it does.
 - [ ] **Window left to the device.** Set a Check Point outside the Earliest On to Latest Off window, cold. The Heater
       stays off and Last Problem says the turn-on was refused. It is not overwritten by a preset refusal.
