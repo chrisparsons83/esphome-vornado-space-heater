@@ -184,4 +184,4 @@ Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(ti
 | `Turned off: turned on at the Heater outside the window` | turned off | Someone turned the Heater on at the Heater itself outside the Earliest On–Latest Off window, so the controller switched it off. |
 | `Turned off: found on outside the window after a restart` | turned off | The Heater was on outside the window when the controller started, so it was switched off. |
 
-Switching the Heater off at Latest Off writes no Last Problem.
+Switching the Heater off at Latest Off writes no Last Problem, unless a Blind Off there is abandoned.

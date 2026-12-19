@@ -3,18 +3,27 @@
 namespace esphome {
 namespace vornado_heater {
 
+// An unreadable frame that isn't lit may be neither lit nor blank
+static bool tells_backlight(const DisplayReading &reading) { return reading.lit || reading.readable; }
+
 DisplayChanges DisplayStabiliser::add_frame(const DisplayReading &reading, uint32_t now_ms) {
   // Unsigned subtraction stays right when the clock wraps
-  matched_ =
-      reading.readable && previous_reading_ == reading && now_ms - previous_reading_ms_ < UNREADABLE_AFTER_MS;
+  const bool recent = now_ms - previous_reading_ms_ < UNREADABLE_AFTER_MS;
+  matched_ = reading.readable && previous_reading_ == reading && recent;
+  // The backlight is confirmed by itself, so a Blind Off can see it go out while
+  // the rest of the Display can't be read
+  const bool backlight_matched = recent && previous_reading_ && tells_backlight(reading) &&
+                                 tells_backlight(*previous_reading_) && previous_reading_->lit == reading.lit;
   previous_reading_ = reading;
   previous_reading_ms_ = now_ms;
   DisplayChanges changes;
-  // The backlight is followed from every frame, so a Blind Off can see it go
-  // out while the rest of the Display can't be read
-  if (reading_ && lit_ != reading.lit) {
-    lit_ = reading.lit;
-    changes.lit = true;
+  if (backlight_matched) {
+    lit_ms_ = now_ms;
+    lit_current_ = true;
+    if (lit_ != reading.lit) {
+      lit_ = reading.lit;
+      changes.lit = true;
+    }
   }
   if (!matched_)
     return changes;
@@ -23,10 +32,6 @@ DisplayChanges DisplayStabiliser::add_frame(const DisplayReading &reading, uint3
   // While unreadable the sensors show unknown, so they come back even if unchanged
   const bool was_readable = readable_ == true;
   changes.readable = !was_readable;
-  if (!reading_) {
-    changes.lit = true;
-    lit_ = reading.lit;
-  }
   changes.display_temperature =
       !was_readable || !reading_ || reading_->display_temperature != reading.display_temperature;
   changes.heater_timer = !was_readable || !reading_ || reading_->heater_timer != reading.heater_timer;
@@ -37,6 +42,8 @@ DisplayChanges DisplayStabiliser::add_frame(const DisplayReading &reading, uint3
 
 DisplayChanges DisplayStabiliser::tick(uint32_t now_ms) {
   DisplayChanges changes;
+  if (now_ms - lit_ms_ >= LIT_CURRENT_FOR_MS)
+    lit_current_ = false;
   if (readable_ != false && now_ms - matched_ms_ >= UNREADABLE_AFTER_MS) {
     readable_ = false;
     changes.readable = true;

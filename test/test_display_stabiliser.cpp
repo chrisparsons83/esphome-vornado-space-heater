@@ -178,23 +178,58 @@ TEST_CASE("A frame from before a long gap doesn't count towards a match") {
   CHECK(stabiliser.add_frame(lit_reading(67), 61000).readable);
 }
 
+// Lit, with nothing else to be made of it, as when the camera has moved
+static DisplayReading moved_reading() {
+  DisplayReading reading = lit_reading(67);
+  reading.readable = false;
+  return reading;
+}
+
 TEST_CASE("Display lit keeps updating while the Display can't be read") {
   DisplayStabiliser stabiliser = showing_67();
   CHECK(stabiliser.lit() == true);
+  stabiliser.add_frame(moved_reading(), 11000);
+  stabiliser.tick(12000);
+  REQUIRE(stabiliser.readable() == false);
+  CHECK(stabiliser.current_lit() == true);
 
-  DisplayReading dark = lit_reading(67);
-  dark.lit = false;
-  dark.readable = false;
-  const DisplayChanges went_out = stabiliser.add_frame(dark, 3000);
-  CHECK(went_out.lit);
+  // A blank Display is a good reading, and takes 2 frames like any other
+  CHECK_FALSE(stabiliser.add_frame(DisplayReading{}, 13000).lit);
+  CHECK(stabiliser.add_frame(DisplayReading{}, 14000).lit);
   CHECK(stabiliser.lit() == false);
-  // The rest of the reading stays as it last was
-  CHECK(stabiliser.reading()->display_temperature == 67);
 
-  CHECK_FALSE(stabiliser.add_frame(dark, 4000).any());
-  const DisplayChanges came_back = stabiliser.add_frame(lit_reading(67), 5000);
+  CHECK_FALSE(stabiliser.add_frame(moved_reading(), 15000).any());
+  const DisplayChanges came_back = stabiliser.add_frame(moved_reading(), 16000);
   CHECK(came_back.lit);
   CHECK(stabiliser.lit() == true);
+  // The rest of the reading isn't taken from those frames
+  CHECK(stabiliser.reading()->lit == false);
+}
+
+TEST_CASE("A backlight that can't be told doesn't count as dark") {
+  DisplayStabiliser stabiliser = showing_67();
+  DisplayReading unclear;
+  unclear.readable = false;
+  CHECK_FALSE(stabiliser.add_frame(unclear, 3000).any());
+  CHECK_FALSE(stabiliser.add_frame(unclear, 4000).any());
+  CHECK(stabiliser.lit() == true);
+}
+
+TEST_CASE("Whether the Display is lit stops being known 5 s after the backlight was last confirmed") {
+  DisplayStabiliser stabiliser = showing_67();
+  DisplayReading unclear;
+  unclear.readable = false;
+  for (uint32_t ms = 3000; ms < 7000; ms += 1000)
+    stabiliser.add_frame(unclear, ms);
+  stabiliser.tick(6999);
+  CHECK(stabiliser.current_lit() == true);
+  stabiliser.tick(7000);
+  CHECK_FALSE(stabiliser.current_lit().has_value());
+  // The sensor keeps the last value
+  CHECK(stabiliser.lit() == true);
+  stabiliser.add_frame(moved_reading(), 8000);
+  stabiliser.add_frame(moved_reading(), 9000);
+  CHECK(stabiliser.current_lit() == true);
 }
 
 TEST_CASE("The 10 s still holds when the millisecond clock wraps") {

@@ -48,14 +48,9 @@ void HeaterController::command(const ClimateCommand &command) {
   // What Home Assistant asks for takes over from the device's own Off
   this->own_off_.reset();
   if (this->display_unreadable_) {
-    // Only an Off gets here, as a Blind Off
-    if (!this->blind_off_) {
-      this->blind_off_ = BlindOff{};
-      this->blind_off_done_ = false;
-    }
-    this->step_.reset();
-    this->failures_ = 0;
-    this->turning_on_ = false;
+    // Only an Off gets here, as a Blind Off. Its wait starts at the next tick().
+    if (!this->blind_off_)
+      this->begin_blind_off_({});
     return;
   }
   if (!this->step_)
@@ -103,10 +98,21 @@ bool HeaterController::accepts_(const ClimateCommand &command) {
 bool HeaterController::can_blind_off_(const ClimateCommand &command) const {
   if (!command.hvac_mode || *command.hvac_mode != HvacMode::OFF)
     return false;
-  if (!this->display_lit_ || !this->reading_)
-    return false;
-  // The last Heater State read has to have been on
-  return hvac_mode_of(*this->reading_) != HvacMode::OFF;
+  return this->lit_and_read_on_();
+}
+
+bool HeaterController::lit_and_read_on_() const {
+  return this->display_lit_ == true && this->reading_ && hvac_mode_of(*this->reading_) != HvacMode::OFF;
+}
+
+// Takes over from the step in progress: nothing else can be seen to have worked
+void HeaterController::begin_blind_off_(std::optional<uint32_t> now_ms) {
+  this->blind_off_ = BlindOff{};
+  this->blind_off_->since_ms = now_ms;
+  this->blind_off_done_ = false;
+  this->step_.reset();
+  this->failures_ = 0;
+  this->turning_on_ = false;
 }
 
 const char *HeaterController::turn_on_refusal_() const {
@@ -129,6 +135,7 @@ void HeaterController::refuse_turn_on_() {
 void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms) {
   // The Display is readable again, so it is followed again
   this->blind_off_done_ = false;
+  this->blind_off_failed_ = false;
   if (this->blind_off_ && !this->blind_off_->pressed)
     this->blind_off_.reset();
   // Lit by the Power press that's still to be confirmed
@@ -300,14 +307,17 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
   if (this->blind_off_ && this->blind_off_->pressed)
     return this->tick_blind_off_(now_ms);
   if (this->display_unreadable_) {
-    // A step in progress is still given up on as it is with no reading, after its
-    // time is up.
-    if (this->step_)
-      this->abandon_if_not_read_(this->step_->last_press_ms, this->step_->confirm_ms(), now_ms);
+    // No reading says the window has opened, so the clock has to
+    if (this->in_window_())
+      this->blind_off_failed_ = false;
     if (!this->blind_off_)
       this->start_own_blind_off_(now_ms);
     if (this->blind_off_)
       return this->tick_blind_off_(now_ms);
+    // A step in progress is still given up on as it is with no reading, after its
+    // time is up.
+    if (this->step_)
+      this->abandon_if_not_read_(this->step_->last_press_ms, this->step_->confirm_ms(), now_ms);
     return {};
   }
   if (this->blind_off_)
@@ -360,60 +370,56 @@ std::optional<Button> HeaterController::tick_blind_off_(uint32_t now_ms) {
   BlindOff &blind = *this->blind_off_;
   if (!blind.since_ms)
     blind.since_ms = now_ms;
+  // Gone out: before the press, the Heater was already off. Only a Display seen
+  // dark counts, not one that can't be told either way.
+  if (this->display_lit_ == false) {
+    this->complete_blind_off_();
+    return {};
+  }
+  if (now_ms - *blind.since_ms < (blind.pressed ? OFF_CONFIRM_MS : BLIND_OFF_WAIT_MS))
+    return {};
+  if (!this->display_lit_) {
+    this->abandon_blind_off_("Display not read");
+    return {};
+  }
   if (!blind.pressed) {
-    // The Display went out while waiting: the Heater was already off
-    if (!this->display_lit_) {
-      this->complete_blind_off_();
-      return {};
-    }
-    if (now_ms - *blind.since_ms < BLIND_OFF_WAIT_MS)
-      return {};
     blind.pressed = true;
     blind.since_ms = now_ms;
     return Button::POWER;
   }
-  if (!this->display_lit_) {
-    this->complete_blind_off_();
-    return {};
-  }
-  if (now_ms - *blind.since_ms < OFF_CONFIRM_MS)
-    return {};
   // Still lit: never retried, as a second press could turn the Heater back on
-  const std::optional<OwnOff> own_off = this->own_off_;
-  if (own_off == OwnOff::OUTSIDE_WINDOW)
+  if (this->own_off_ == OwnOff::OUTSIDE_WINDOW)
     this->window_off_failed_ = true;
-  else if (own_off == OwnOff::NO_HEATER_TIMER)
+  else if (this->own_off_ == OwnOff::NO_HEATER_TIMER)
     this->timer_due_.reset();
-  this->blind_off_done_ = false;
-  this->abandon_("Display stayed lit after the press");
-  this->blind_off_.reset();
+  this->blind_off_failed_ = !this->in_window_();
+  this->abandon_blind_off_("Display stayed lit after the press");
   return {};
 }
 
 void HeaterController::start_own_blind_off_(uint32_t now_ms) {
   // An Off asked for by Home Assistant is carried on
   if (this->turning_off_()) {
-    if (this->display_lit_ && this->reading_ && hvac_mode_of(*this->reading_) != HvacMode::OFF) {
-      this->blind_off_ = BlindOff{};
-      this->blind_off_->since_ms = now_ms;
-    }
+    if (this->lit_and_read_on_())
+      this->begin_blind_off_(now_ms);
     return;
   }
-  if (!this->minute_of_day_ || this->in_window_() || !this->display_lit_ || !this->reading_)
+  if (!this->minute_of_day_ || this->in_window_() || !this->lit_and_read_on_())
     return;
-  if (hvac_mode_of(*this->reading_) == HvacMode::OFF || this->window_off_failed_)
+  if (this->window_off_failed_ || this->blind_off_failed_)
     return;
   const char *problem = this->run_accounted_for_ ? nullptr
                         : this->on_at_restart_   ? "Turned off: found on outside the window after a restart"
                                                  : "Turned off: turned on at the Heater outside the window";
   this->switch_off_(OwnOff::OUTSIDE_WINDOW, problem);
-  this->blind_off_ = BlindOff{};
-  this->blind_off_->since_ms = now_ms;
+  this->begin_blind_off_(now_ms);
 }
 
 void HeaterController::complete_blind_off_() {
   const bool was_off = this->turning_off_();
-  this->finish_();
+  // A command taken since the press is carried out next
+  if (was_off)
+    this->finish_();
   this->blind_off_.reset();
   this->blind_off_done_ = was_off;
   this->outside_since_ms_.reset();
@@ -421,6 +427,14 @@ void HeaterController::complete_blind_off_() {
   this->run_accounted_for_ = false;
   this->on_at_restart_ = false;
   this->window_off_failed_ = false;
+}
+
+// Named for the Off, whatever has been asked for since
+void HeaterController::abandon_blind_off_(const char *reason) {
+  this->report_(std::string("Turn-off abandoned: ") + reason);
+  if (this->turning_off_())
+    this->finish_();
+  this->blind_off_.reset();
 }
 
 // The failsafe comes before whatever else was asked for
