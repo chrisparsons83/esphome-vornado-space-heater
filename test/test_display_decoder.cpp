@@ -308,3 +308,26 @@ TEST_CASE("Nothing is remembered between frames") {
   CHECK_FALSE(decode(off).set_temperature.has_value());
   CHECK(decode(lit).set_temperature == 68);
 }
+
+TEST_CASE("A camera slid by (dx, dy) reads as at rest once the Region offset is (dx, dy)") {
+  const Image image = Image::load("high_heat_69_timer_12_dim");
+  const DisplayReading at_rest = decode(image);
+  for (int dy : {-20, -7, -3, 0, 4, 11, 20})
+    for (int dx : {-20, -5, -3, 0, 2, 9, 20}) {
+      CAPTURE(dx);
+      CAPTURE(dy);
+      const RegionMap moved = shifted_region_map(MOUNT_REGION_MAP, {dx, dy});
+      CHECK(decode_display(image.shifted(dx, dy).frame(), moved) == at_rest);
+    }
+}
+
+TEST_CASE("The edge check passes at rest and at 2 px, and fails at 3 px") {
+  const Image image = Image::load("low_heat_68_dim");
+  CHECK(edges_aligned(image.frame(), MOUNT_REGION_MAP));
+  CHECK(edges_aligned(image.shifted(2, 0).frame(), MOUNT_REGION_MAP));
+  CHECK(edges_aligned(image.shifted(0, -2).frame(), MOUNT_REGION_MAP));
+  CHECK_FALSE(edges_aligned(image.shifted(3, 0).frame(), MOUNT_REGION_MAP));
+  CHECK_FALSE(edges_aligned(image.shifted(-3, 0).frame(), MOUNT_REGION_MAP));
+  CHECK_FALSE(edges_aligned(image.shifted(0, 3).frame(), MOUNT_REGION_MAP));
+  CHECK_FALSE(edges_aligned(image.shifted(0, -3).frame(), MOUNT_REGION_MAP));
+}

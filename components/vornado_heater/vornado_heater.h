@@ -10,12 +10,14 @@
 #include "esphome/components/button/button.h"
 #include "esphome/components/camera/camera.h"
 #include "esphome/components/datetime/time_entity.h"
+#include "esphome/components/number/number.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
 
 #include "display_decoder.h"
+#include "display_realigner.h"
 #include "display_stabiliser.h"
 #include "heater_controller.h"
 #include "jpeg_grayscale.h"
@@ -42,6 +44,9 @@ class VornadoHeater : public Component, public camera::CameraListener {
   void set_earliest_on(datetime::TimeEntity *time) { this->earliest_on_ = time; }
   void set_latest_off(datetime::TimeEntity *time) { this->latest_off_ = time; }
   void set_climate(VornadoClimate *climate) { this->climate_ = climate; }
+  // The Region offset entities, in pixels: they hold the offset, kept across reboots
+  void set_region_offset_x(number::Number *number) { this->region_offset_x_ = number; }
+  void set_region_offset_y(number::Number *number) { this->region_offset_y_ = number; }
   void set_shed_sensor_temperature_sensor(sensor::Sensor *sensor) { this->shed_sensor_temperature_sensor_ = sensor; }
 
   // A call to the climate entity
@@ -62,15 +67,22 @@ class VornadoHeater : public Component, public camera::CameraListener {
   void update_times_();
   void press_(Button button);
   void report_problem_();
+  // The Region offset the entities hold
+  RegionOffset region_offset_() const;
+  // Writes a Region offset to the entities, which keep it
+  void write_region_offset_(RegionOffset offset);
 
   RegionMap region_map_{};
   JpegGrayscaleDecoder jpeg_decoder_;
+  DisplayRealigner realigner_;
   DisplayStabiliser stabiliser_;
   HeaterController controller_;
   time::RealTimeClock *time_{nullptr};
   datetime::TimeEntity *earliest_on_{nullptr};
   datetime::TimeEntity *latest_off_{nullptr};
   VornadoClimate *climate_{nullptr};
+  number::Number *region_offset_x_{nullptr};
+  number::Number *region_offset_y_{nullptr};
   sensor::Sensor *shed_sensor_temperature_sensor_{nullptr};
   // The frame waiting to be read. The camera can't take another until it's let go.
   std::shared_ptr<camera::CameraImage> image_;

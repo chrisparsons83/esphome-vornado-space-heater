@@ -109,6 +109,10 @@ class HeaterController {
   //   "Turned off: <reason> (HH:MM)"
   std::optional<std::string> take_problem();
 
+  // Records a problem the device itself noticed, such as a realignment, in the
+  // same form and with the same time as the controller's own
+  void note_problem(const std::string &problem) { this->report_(problem); }
+
  private:
   // A step that has been started and not yet judged
   struct Step {

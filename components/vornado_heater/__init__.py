@@ -2,18 +2,20 @@
 Heater over IR."""
 
 import esphome.codegen as cg
-from esphome.components import datetime, time
+from esphome.components import datetime, number, time
 from esphome.components.esp32 import add_idf_component
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TIME_ID
 
-DEPENDENCIES = ["datetime", "esp32", "esp32_camera", "psram", "time"]
+DEPENDENCIES = ["datetime", "esp32", "esp32_camera", "number", "psram", "time"]
 AUTO_LOAD = ["binary_sensor", "button", "climate", "sensor", "text_sensor"]
 
 CONF_VORNADO_HEATER_ID = "vornado_heater_id"
 CONF_REGION_MAP = "region_map"
 CONF_EARLIEST_ON = "earliest_on"
 CONF_LATEST_OFF = "latest_off"
+CONF_REGION_OFFSET_X = "region_offset_x"
+CONF_REGION_OFFSET_Y = "region_offset_y"
 
 SEGMENTS = ("a", "b", "c", "d", "e", "f", "g")
 
@@ -80,6 +82,9 @@ CONFIG_SCHEMA = cv.Schema(
         # The window the Heater may run in
         cv.Required(CONF_EARLIEST_ON): cv.use_id(datetime.TimeEntity),
         cv.Required(CONF_LATEST_OFF): cv.use_id(datetime.TimeEntity),
+        # Where the Display's regions sit, moved as a whole (ADR 0001), in pixels
+        cv.Required(CONF_REGION_OFFSET_X): cv.use_id(number.Number),
+        cv.Required(CONF_REGION_OFFSET_Y): cv.use_id(number.Number),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -131,4 +136,6 @@ async def to_code(config):
     cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
     cg.add(var.set_earliest_on(await cg.get_variable(config[CONF_EARLIEST_ON])))
     cg.add(var.set_latest_off(await cg.get_variable(config[CONF_LATEST_OFF])))
+    cg.add(var.set_region_offset_x(await cg.get_variable(config[CONF_REGION_OFFSET_X])))
+    cg.add(var.set_region_offset_y(await cg.get_variable(config[CONF_REGION_OFFSET_Y])))
     add_idf_component(name="espressif/esp_new_jpeg", ref="1.0.2")

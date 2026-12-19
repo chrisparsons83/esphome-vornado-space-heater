@@ -159,6 +159,23 @@ bool is_counting_down(const Frame &frame, const RegionMap &map, const Lighting &
 
 }  // namespace
 
+bool edges_aligned(const Frame &frame, const RegionMap &map) {
+  if (!std::all_of(map.alignment.begin(), map.alignment.end(), [&](const Region &r) { return fits(frame, r); }) ||
+      !fits(frame, map.left_edge))
+    return false;
+  const Lighting lighting{backlight_level(frame, map), map.glare};
+  return is_aligned(frame, map, lighting);
+}
+
+RegionMap shifted_region_map(const RegionMap &map, RegionOffset offset) {
+  RegionMap moved = map;
+  RegionMap::for_each_region(moved, [&](Region &region) {
+    region.x += offset.x;
+    region.y += offset.y;
+  });
+  return moved;
+}
+
 DisplayReading decode_display(const Frame &frame, const RegionMap &map) {
   DisplayReading reading;
   if (!map.all_regions([&](const Region &region) { return fits(frame, region); })) {
