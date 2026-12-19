@@ -123,7 +123,7 @@ void HeaterController::on_reading(const DisplayReading &reading, uint32_t now_ms
   const bool was_unread = this->unread_;
   this->unread_ = false;
 
-  // It may have run out, so a countdown may have just started. Only once, so
+  // It may have run out, so a Countdown may have just started. Only once, so
   // digits that come and go can't put the Off off for good.
   if (this->outside_since_ms_ && !this->timer_gone_outside_ && this->reading_->heater_timer &&
       !reading.heater_timer) {
@@ -190,7 +190,9 @@ bool HeaterController::in_window_() const {
 // Switches the Heater off if it's running outside the window. Only ever on a
 // reading just taken.
 void HeaterController::enforce_window_(uint32_t now_ms) {
-  const bool lit = this->reading_->lit;
+  // A Display that's only counting down is a Heater already off: pressing Power
+  // during it would turn it back on
+  const bool lit = this->reading_->lit && !this->reading_->counting_down;
   if (!lit) {
     this->run_accounted_for_ = false;
     this->on_at_restart_ = false;
@@ -237,7 +239,7 @@ bool HeaterController::explains_(const DisplayReading &reading) {
     }
     if (reading.counting_down)
       return !step.blanked;
-    // Until the countdown starts, what was there, or where + presses for the
+    // Until the Countdown starts, what was there, or where + presses for the
     // Heater Timer got to before the Off: anything else was done at the Heater
     return !step.blanked && reading.mode == before.mode &&
            (reading.set_temperature == before.set_temperature || this->restore_temperature_);
@@ -287,7 +289,7 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
   bool changed = false;
   if (step.button == Button::POWER) {
     changed = this->reading_->lit != step.before.lit;
-    // An Off counts only once the countdown is well over
+    // An Off counts only once the Countdown is well over
     done = changed && (!step.before.lit || step.due);
   } else if (step.button == Button::MODE) {
     changed = this->reading_->mode != step.before.mode;

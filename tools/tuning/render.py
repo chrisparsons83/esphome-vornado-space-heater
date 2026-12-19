@@ -7,8 +7,9 @@ import json
 import re
 import sys
 
-SEGMENTS = "abcdefg"
-m = json.load(open(sys.argv[1]))
+from fit import LABELS, SEGMENTS
+
+region_map = json.load(open(sys.argv[1]))
 
 
 def yaml_region(r):
@@ -24,11 +25,11 @@ lines = [
     "    # Patches of blank background, spread out: lit if any is at or above its",
     "    # threshold, a brightness",
     "    backlight:",
-    *[f"      - {yaml_region(r)}" for r in m["backlight"]],
+    *[f"      - {yaml_region(r)}" for r in region_map["backlight"]],
     "    # Every backlight patch of a blank Display is below this",
-    f"    blank_ceiling: {m['blank_ceiling']}",
+    f"    blank_ceiling: {region_map['blank_ceiling']}",
     "    # A region this bright is washed out by glare",
-    f"    glare: {m['glare']}",
+    f"    glare: {region_map['glare']}",
     "    # From here on, a threshold is a percentage of the backlight level (the mean",
     "    # of the backlight patches)",
     "    # Strips of the dark bezel just outside the LCD's edges: dark below the",
@@ -36,10 +37,10 @@ lines = [
     "    # towards it.",
     "    alignment:",
     *[f"      - {yaml_region(r)}  # {why}" for r, why in
-      zip(m["alignment"], ("left of the left edge", "above the top edge", "below the bottom edge"))],
+      zip(region_map["alignment"], ("left of the left edge", "above the top edge", "below the bottom edge"))],
     "    # Backlight just inside the left edge: lit at or above the threshold, for a",
     "    # camera moved the other way (the right edge is out of view)",
-    f"    left_edge: {yaml_region(m['left_edge'])}",
+    f"    left_edge: {yaml_region(region_map['left_edge'])}",
     "    # Digit segments and Mode labels: dark below the threshold",
 ]
 for field in ("display_temperature", "set_temperature", "heater_timer"):
@@ -47,9 +48,9 @@ for field in ("display_temperature", "set_temperature", "heater_timer"):
     for place in ("tens", "ones"):
         note = "  # only ever a 1 or blank" if field == "heater_timer" and place == "tens" else ""
         lines.append(f"      {place}:{note}")
-        lines += [f"        {s}: {yaml_region(r)}" for s, r in sorted(m[field][place].items())]
+        lines += [f"        {s}: {yaml_region(r)}" for s, r in sorted(region_map[field][place].items())]
 lines.append("    # Mode labels")
-lines += [f"    {k}: {yaml_region(m[k])}" for k in ("high_heat", "low_heat", "fan_only")]
+lines += [f"    {k}: {yaml_region(region_map[k])}" for k in LABELS]
 
 yaml_path = "heater-cam.yaml"
 text = open(yaml_path).read()
@@ -64,11 +65,11 @@ def digit(segments, indent):
 
 
 def pair(field):
-    return (f"{{{{\n        // tens: a b c d e f g\n        {digit(m[field]['tens'], 10)},\n"
-            f"        // ones\n        {digit(m[field]['ones'], 10)},\n    }}}}")
+    return (f"{{{{\n        // tens: a b c d e f g\n        {digit(region_map[field]['tens'], 10)},\n"
+            f"        // ones\n        {digit(region_map[field]['ones'], 10)},\n    }}}}")
 
 
-timer = m["heater_timer"]
+timer = region_map["heater_timer"]
 header = f"""#pragma once
 
 // The region map tuned on the mount snapshots in fixtures/. Written by
@@ -79,12 +80,12 @@ header = f"""#pragma once
 #include "display_decoder.h"
 
 inline const esphome::vornado_heater::RegionMap MOUNT_REGION_MAP = {{
-    /* backlight */ {{{{{', '.join(c_region(r) for r in m['backlight'])}}}}},
-    /* blank_ceiling */ {m['blank_ceiling']},
+    /* backlight */ {{{{{', '.join(c_region(r) for r in region_map['backlight'])}}}}},
+    /* blank_ceiling */ {region_map['blank_ceiling']},
     /* alignment: the bezel left of, above and below the LCD */
-    {{{{{', '.join(c_region(r) for r in m['alignment'])}}}}},
-    /* left_edge */ {c_region(m['left_edge'])},
-    /* glare */ {m['glare']},
+    {{{{{', '.join(c_region(r) for r in region_map['alignment'])}}}}},
+    /* left_edge */ {c_region(region_map['left_edge'])},
+    /* glare */ {region_map['glare']},
     /* display_temperature */
     {pair('display_temperature')},
     /* set_temperature */
@@ -93,9 +94,9 @@ inline const esphome::vornado_heater::RegionMap MOUNT_REGION_MAP = {{
     {{{{{c_region(timer['tens']['b'])}, {c_region(timer['tens']['c'])}}}}},
     /* heater_timer_ones */
     {digit(timer['ones'], 6)},
-    /* high_heat */ {c_region(m['high_heat'])},
-    /* low_heat */ {c_region(m['low_heat'])},
-    /* fan_only */ {c_region(m['fan_only'])},
+    /* high_heat */ {c_region(region_map['high_heat'])},
+    /* low_heat */ {c_region(region_map['low_heat'])},
+    /* fan_only */ {c_region(region_map['fan_only'])},
 }};
 """
 open("test/mount_region_map.h", "w").write(header)

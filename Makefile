@@ -2,6 +2,7 @@
 #   make test
 
 CXX ?= g++
+# -O1 because the decoder's knock and exposure sweeps take minutes unoptimised
 CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -g -O1
 CPPFLAGS := -Icomponents/vornado_heater -isystem test/vendor
 

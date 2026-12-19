@@ -52,7 +52,7 @@ class HeaterController {
   static constexpr int MAX_BURST = 15;
   // A press that hasn't shown up on a reading this long after it never arrived
   static constexpr uint32_t CONFIRM_MS = 4000;
-  // Longer for an Off: the Display stays lit for a countdown that blanks about
+  // Longer for an Off: the Display stays lit for a Countdown that blanks about
   // 9 s after the press, and a blank Display takes 2 frames to confirm
   static constexpr uint32_t OFF_CONFIRM_MS = 15000;
   // Past the time a press has to show up by this long, with no reading at all, the
@@ -65,7 +65,7 @@ class HeaterController {
   // After a turn-on at the Heater, the Heater Timer digits have to stay the same
   // this long before they're touched, so a person can set their own
   static constexpr uint32_t HEATER_SETTLE_MS = 10000;
-  // Longer than the countdown: a Display that is only counting down has blanked
+  // Longer than the Countdown: a Display that is only counting down has blanked
   // by then, and a Power press would turn the Heater back on
   static constexpr uint32_t WINDOW_OFF_AFTER_MS = 15000;
   // Longer in the Heater Timer's last hour: one set on the hour runs out up to a

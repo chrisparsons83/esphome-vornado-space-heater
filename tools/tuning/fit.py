@@ -24,6 +24,7 @@ import sys
 SLIDE = 2
 DIGITS = {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg", "5": "acdfg", "6": "acdefg",
           "7": "abc", "8": "abcdefg", "9": "abcdfg", "F": "aefg", "A": "abcefg", " ": ""}
+SEGMENTS = "abcdefg"
 LABELS = ("high_heat", "low_heat", "fan_only")
 
 
@@ -44,14 +45,14 @@ def mean(image, region):
 
 def regions(region_map):
     """Every segment and label, by name."""
-    out = {}
+    named = {}
     for field in ("display_temperature", "set_temperature", "heater_timer"):
         for place in ("tens", "ones"):
             for segment, region in region_map[field][place].items():
-                out[f"{field}.{place}.{segment}"] = region
+                named[f"{field}.{place}.{segment}"] = region
     for label in LABELS:
-        out[label] = region_map[label]
-    return out
+        named[label] = region_map[label]
+    return named
 
 
 def expected_dark(truth):
@@ -64,7 +65,7 @@ def expected_dark(truth):
     dark = {}
     for field, text in (("display_temperature", display), ("set_temperature", set_), ("heater_timer", timer)):
         for place, char in zip(("tens", "ones"), text):
-            segments = "bc" if field == "heater_timer" and place == "tens" else "abcdefg"
+            segments = "bc" if field == "heater_timer" and place == "tens" else SEGMENTS
             for segment in segments:
                 dark[f"{field}.{place}.{segment}"] = segment in DIGITS[char]
     for label in LABELS:
@@ -76,7 +77,7 @@ def main():
     region_map = json.load(open(sys.argv[1]))
     truth = json.load(open(sys.argv[2]))
     images = {name: load_pgm(f"{sys.argv[3]}/{name}.pgm") for name in truth}
-    out = sys.argv[sys.argv.index("--fit") + 1] if "--fit" in sys.argv else None
+    fit_path = sys.argv[sys.argv.index("--fit") + 1] if "--fit" in sys.argv else None
     lit = {name: image for name, image in images.items() if not truth[name].get("off")}
     level = {name: sum(mean(image, r) for r in region_map["backlight"]) / len(region_map["backlight"])
              for name, image in images.items()}
@@ -104,7 +105,7 @@ def main():
     no_data, margins = [], []
     for name, region in regions(region_map).items():
         best = region[:4]
-        if out:
+        if fit_path:
             upright = region[3] > region[2]
             if name in LABELS:
                 # Kept centred on the label's printing as it narrows
@@ -127,7 +128,7 @@ def main():
             no_data.append(name)
             print(f"  {name:32s} {best} not seen both lit and unlit: threshold kept at {region[4]}")
             continue
-        if out:
+        if fit_path:
             region[:] = best + [round(moved[1])]
         margins.append((moved[0], name))
         print(f"  {name:32s} {region[:4]} dark up to {moved[2]:5.1f}, unlit from {moved[3]:5.1f}: "
@@ -136,8 +137,9 @@ def main():
     print("\nSmallest margins:", ", ".join(f"{name} {margin:.1f}" for margin, name in margins[:5]))
     if no_data:
         print("No data for:", ", ".join(no_data))
-    if out:
-        json.dump(region_map, open(out, "w"), indent=1)
+    if fit_path:
+        json.dump(region_map, open(fit_path, "w"), indent=1)
 
 
-main()
+if __name__ == "__main__":
+    main()

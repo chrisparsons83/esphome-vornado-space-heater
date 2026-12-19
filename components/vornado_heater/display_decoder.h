@@ -84,7 +84,7 @@ struct DisplayReading {
   std::optional<Mode> mode;
   // 0 while the Heater shows 0, as it does when the timer is being set
   std::optional<int> heater_timer;
-  // Lit only by the countdown after an Off: a single digit, and nothing else
+  // Lit only by the Countdown after an Off: a single digit, and nothing else
   bool counting_down{false};
   // False when any region gives an invalid pattern. Check it before lit: a
   // backlight that is neither clearly on nor off leaves lit false too.

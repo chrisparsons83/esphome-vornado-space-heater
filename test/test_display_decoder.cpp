@@ -66,7 +66,7 @@ TEST_CASE("A blank Display is not lit, and readable") {
   CHECK_FALSE(reading.heater_timer.has_value());
 }
 
-TEST_CASE("The countdown after an Off is lit, counting down, and shows nothing else") {
+TEST_CASE("The Countdown after an Off is lit, counting down, and shows nothing else") {
   for (const char *name : COUNTDOWN_FIXTURES) {
     CAPTURE(std::string(name));
     const DisplayReading reading = decode(Image::load(name));
@@ -80,7 +80,7 @@ TEST_CASE("The countdown after an Off is lit, counting down, and shows nothing e
   }
 }
 
-TEST_CASE("A frame caught as the backlight goes out reads as the countdown or not at all") {
+TEST_CASE("A frame caught as the backlight goes out reads as the Countdown or not at all") {
   // The bottom of the frame was read after the backlight had started to fade
   const DisplayReading reading = decode(Image::load("countdown_fading"));
   CHECK((reading.counting_down || !reading.readable));
@@ -150,7 +150,7 @@ TEST_CASE("FA and Fan Only only come together") {
   CHECK_FALSE(decode(image).readable);
 }
 
-TEST_CASE("A countdown digit with anything else lit is no countdown") {
+TEST_CASE("A Countdown digit with anything else lit is no countdown") {
   Image image = Image::load("countdown_4");
   image.fill(MOUNT_REGION_MAP.low_heat, dark(image));
   const DisplayReading reading = decode(image);

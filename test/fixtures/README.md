@@ -21,4 +21,4 @@ Snapshots through the mount, taken by `tools/tuning/capture.sh`. Each `.pgm` is 
 | `countdown_fading` | | | | |
 | `off` | | | | |
 
-The `countdown_` frames show only that digit, in the ones place of the Display Temperature, after an Off. `countdown_fading` caught the 1 as the backlight went out: the bottom of the frame was read after the top, so it's darker, and it must read as the countdown or not at all. `off` is the blank Display.
+The `countdown_` frames show only that digit, in the ones place of the Display Temperature, after an Off. `countdown_fading` caught the 1 as the backlight went out: the bottom of the frame was read after the top, so it's darker, and it must read as the Countdown or not at all. `off` is the blank Display.

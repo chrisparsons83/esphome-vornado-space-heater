@@ -84,9 +84,11 @@ std::optional<int> digit_value(uint8_t pattern) {
 // Whether the LCD's edges are where the map expects them: the bezel dark
 // beside them, and the backlight lit inside the left one
 bool is_aligned(const Frame &frame, const RegionMap &map, const Lighting &lighting) {
+  constexpr uint8_t ALL_DARK = (1 << std::tuple_size<decltype(map.alignment)>::value) - 1;
   const auto bezel = dark_regions(frame, map.alignment, lighting);
   const auto inside = dark_regions(frame, std::array<Region, 1>{map.left_edge}, lighting);
-  return bezel && *bezel == (1 << map.alignment.size()) - 1 && inside && *inside == BLANK;
+  const bool inside_lit = inside && *inside == 0;
+  return bezel && *bezel == ALL_DARK && inside_lit;
 }
 
 // Both temperature fields. A field showing FA is reported in shows_fa.
@@ -126,24 +128,25 @@ bool read_heater_timer(const Frame &frame, const RegionMap &map, const Lighting 
   return true;
 }
 
+// The Mode labels, in the order of MODES
+std::array<Region, 3> mode_labels(const RegionMap &map) { return {map.high_heat, map.low_heat, map.fan_only}; }
+constexpr std::array<Mode, 3> MODES{Mode::HIGH_HEAT, Mode::LOW_HEAT, Mode::FAN_ONLY};
+
 // Exactly one Mode label is lit
 std::optional<Mode> read_mode(const Frame &frame, const RegionMap &map, const Lighting &lighting) {
-  // The labels and the Mode each one names, in the same order
-  const std::array<Region, 3> labels{map.high_heat, map.low_heat, map.fan_only};
-  constexpr std::array<Mode, 3> modes{Mode::HIGH_HEAT, Mode::LOW_HEAT, Mode::FAN_ONLY};
+  const auto labels = mode_labels(map);
   const auto lit = dark_regions(frame, labels, lighting);
   if (!lit)
     return std::nullopt;
   for (size_t i = 0; i < labels.size(); i++)
     if (*lit == 1 << i)
-      return modes[i];
+      return MODES[i];
   return std::nullopt;
 }
 
-// The countdown after an Off: one digit where the Display Temperature's ones
+// The Countdown after an Off: one digit where the Display Temperature's ones
 // are, and every other region unlit
 bool is_counting_down(const Frame &frame, const RegionMap &map, const Lighting &lighting) {
-  const std::array<Region, 3> labels{map.high_heat, map.low_heat, map.fan_only};
   const auto blank = [&](const auto &regions) {
     const auto dark = dark_regions(frame, regions, lighting);
     return dark && *dark == BLANK;
@@ -151,7 +154,7 @@ bool is_counting_down(const Frame &frame, const RegionMap &map, const Lighting &
   const auto ones = dark_regions(frame, map.display_temperature[1], lighting);
   return ones && digit_value(*ones) && blank(map.display_temperature[0]) && blank(map.set_temperature[0]) &&
          blank(map.set_temperature[1]) && blank(map.heater_timer_tens) && blank(map.heater_timer_ones) &&
-         blank(labels);
+         blank(mode_labels(map));
 }
 
 }  // namespace

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Steps the Heater through every state the decoder tests need, over IR, and
 # snapshots each one bright (just after a press) and dimmed (30 s later), then
-# the off countdown and the blank Display. Takes about 10 minutes.
+# the off Countdown and the blank Display. Takes about 10 minutes.
 #
 #   tools/tuning/capture.sh secrets.yaml OUT_DIR heater-cam.local
 #
@@ -48,7 +48,7 @@ press Mode; press Timer; press -; sleep 6;            both high_heat_69_timer_12
 cancel_timer; press Mode; press Mode; sleep 4
 press Timer; press -; press -; press -; sleep 6;      both low_heat_69_timer_10
 cancel_timer
-# Off: snapshots as fast as they come, through the countdown
+# Off: snapshots as fast as they come, through the Countdown
 curl -s -m 5 -u "$USER_:$PASS" -X POST -d '' -o /dev/null "http://$DEVICE/button/Power/press"
 off=$(date +%s.%N); echo "$(stamp) press Power (off)"
 for i in $(seq 1 30); do

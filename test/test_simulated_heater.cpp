@@ -48,7 +48,7 @@ TEST_CASE("Simulated heater: + and − step the Set Temperature between 60 and 9
   CHECK(heater.display(0).set_temperature == 60);
 }
 
-TEST_CASE("Simulated heater: the Display shows only a countdown for 10 s after Off") {
+TEST_CASE("Simulated heater: the Display shows only a Countdown for 10 s after Off") {
   SimulatedHeater heater = turned_on();
   heater.press(Button::POWER, 10000);
   const DisplayReading counting = heater.display(19999);
@@ -157,7 +157,7 @@ TEST_CASE("Simulated heater: it turns itself off when the Heater Timer runs out"
   CHECK(heater.on());
   heater.advance(5000 + 2 * hour);
   CHECK_FALSE(heater.on());
-  // With the same countdown as any Off
+  // With the same Countdown as any Off
   CHECK(heater.display(5000 + 2 * hour + 9999).counting_down);
   CHECK_FALSE(heater.display(5000 + 2 * hour + 10000).lit);
 }
