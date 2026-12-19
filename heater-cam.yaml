@@ -88,6 +88,39 @@ datetime:
     initial_value: "17:00:00"
 
 # -----------------------------------------------------------------------------
+# Where the Display's regions sit, moved as a whole from the tuned map (ADR
+# 0001). The device sets these after the camera slides and finds the new offset
+# itself, so they normally need no changes. Kept across reboots. Set both to 0
+# after re-tuning the map.
+# -----------------------------------------------------------------------------
+number:
+  - platform: template
+    id: region_offset_x
+    name: "Region offset X"
+    icon: "mdi:arrow-left-right"
+    unit_of_measurement: "px"
+    entity_category: config
+    min_value: -20
+    max_value: 20
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+
+  - platform: template
+    id: region_offset_y
+    name: "Region offset Y"
+    icon: "mdi:arrow-up-down"
+    unit_of_measurement: "px"
+    entity_category: config
+    min_value: -20
+    max_value: 20
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+
+# -----------------------------------------------------------------------------
 # WiFi
 # -----------------------------------------------------------------------------
 wifi:
@@ -200,6 +233,8 @@ external_components:
 vornado_heater:
   earliest_on: earliest_on
   latest_off: latest_off
+  region_offset_x: region_offset_x
+  region_offset_y: region_offset_y
   # Where everything sits on the Display, in pixels of the camera frame, each as
   # [x, y, width, height, threshold]. Segments a to g run clockwise from the
   # top, then the middle. Tuned on the mount snapshots in test/fixtures/ (the

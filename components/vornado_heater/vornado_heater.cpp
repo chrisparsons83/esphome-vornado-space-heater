@@ -1,5 +1,6 @@
 #include "vornado_heater.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "esphome/core/application.h"
@@ -142,12 +143,40 @@ void VornadoHeater::report_problem_() {
     this->last_problem_text_sensor_->publish_state(*problem);
 }
 
+// A Region offset entity's value in whole pixels, kept to the range the search uses
+static int offset_pixels(const number::Number *number) {
+  if (number == nullptr || !number->has_state() || std::isnan(number->state))
+    return 0;
+  return std::clamp(static_cast<int>(std::lround(number->state)), -REALIGN_RANGE, REALIGN_RANGE);
+}
+
+RegionOffset VornadoHeater::region_offset_() const {
+  return {offset_pixels(this->region_offset_x_), offset_pixels(this->region_offset_y_)};
+}
+
+void VornadoHeater::set_region_offset_(RegionOffset offset) {
+  if (this->region_offset_x_ != nullptr)
+    this->region_offset_x_->make_call().set_value(static_cast<float>(offset.x)).perform();
+  if (this->region_offset_y_ != nullptr)
+    this->region_offset_y_->make_call().set_value(static_cast<float>(offset.y)).perform();
+}
+
 void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
   const auto frame = this->jpeg_decoder_.decode(image.get_data_buffer(), image.get_data_length());
   // tick() turns Display readable false if this goes on
   if (!frame)
     return;
-  const DisplayReading reading = decode_display(*frame, this->region_map_);
+  // A camera that has slid is realigned before the frame is read (ADR 0001)
+  RegionOffset offset = this->region_offset_();
+  const Realignment realignment = realign(*frame, this->region_map_, offset);
+  if (realignment.outcome == RealignOutcome::FOUND) {
+    offset = realignment.offset;
+    this->set_region_offset_(offset);
+    const std::string message = realigned_message(offset);
+    ESP_LOGI(TAG, "%s", message.c_str());
+    this->controller_.note_problem(message);
+  }
+  const DisplayReading reading = decode_display(*frame, shifted_region_map(this->region_map_, offset));
   ESP_LOGV(TAG, "Frame %dx%d: readable %s, lit %s", frame->width, frame->height, YESNO(reading.readable),
            YESNO(reading.lit));
 

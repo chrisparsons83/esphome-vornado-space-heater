@@ -1227,3 +1227,11 @@ TEST_CASE("Turn-off is never refused") {
   CHECK_FALSE(rig.heater.on());
   CHECK(rig.problems.empty());
 }
+
+TEST_CASE("A problem the device notes, such as a realignment, is recorded in Last Problem with its time") {
+  HeaterController controller;
+  controller.set_clock(14 * 60 + 2);
+  controller.note_problem("Realigned: offset +6, \u22123");
+  CHECK(controller.take_problem() == std::optional<std::string>("Realigned: offset +6, \u22123 (14:02)"));
+  CHECK_FALSE(controller.take_problem().has_value());
+}

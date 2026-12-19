@@ -72,6 +72,23 @@ struct RegionMap {
   }
 };
 
+// A whole-pixel move of every region, for a camera that has slid (ADR 0001)
+struct RegionOffset {
+  int x{0};
+  int y{0};
+
+  bool operator==(const RegionOffset &other) const { return x == other.x && y == other.y; }
+};
+
+// The map with every region moved by the offset: backlight patches, alignment
+// marks, digit segments and Mode labels alike
+RegionMap shifted_region_map(const RegionMap &map, RegionOffset offset);
+
+// Whether the LCD's edges are where the map expects them: the bezel dark beside
+// them, and the backlight lit inside the left one. Meaningful for a lit Display;
+// false if any edge region is outside the frame.
+bool edges_aligned(const Frame &frame, const RegionMap &map);
+
 enum class Mode { HIGH_HEAT, LOW_HEAT, FAN_ONLY };
 
 // What one frame shows. A value is empty when the Display isn't showing it or

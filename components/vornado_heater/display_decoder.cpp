@@ -159,6 +159,39 @@ bool is_counting_down(const Frame &frame, const RegionMap &map, const Lighting &
 
 }  // namespace
 
+bool edges_aligned(const Frame &frame, const RegionMap &map) {
+  if (!std::all_of(map.alignment.begin(), map.alignment.end(), [&](const Region &r) { return fits(frame, r); }) ||
+      !fits(frame, map.left_edge))
+    return false;
+  const Lighting lighting{backlight_level(frame, map), map.glare};
+  return is_aligned(frame, map, lighting);
+}
+
+RegionMap shifted_region_map(const RegionMap &map, RegionOffset offset) {
+  RegionMap moved = map;
+  const auto move = [&](Region &region) {
+    region.x += offset.x;
+    region.y += offset.y;
+  };
+  const auto move_all = [&](auto &regions) {
+    for (auto &region : regions)
+      move(region);
+  };
+  move_all(moved.backlight);
+  move_all(moved.alignment);
+  move(moved.left_edge);
+  for (auto &field : moved.display_temperature)
+    move_all(field);
+  for (auto &field : moved.set_temperature)
+    move_all(field);
+  move_all(moved.heater_timer_tens);
+  move_all(moved.heater_timer_ones);
+  move(moved.high_heat);
+  move(moved.low_heat);
+  move(moved.fan_only);
+  return moved;
+}
+
 DisplayReading decode_display(const Frame &frame, const RegionMap &map) {
   DisplayReading reading;
   if (!map.all_regions([&](const Region &region) { return fits(frame, region); })) {

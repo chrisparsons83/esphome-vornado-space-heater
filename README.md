@@ -4,7 +4,7 @@ An ESPHome device that controls a shed's Vornado heater from Home Assistant. It 
 
 ## Status
 
-The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers the Heater as one climate entity, and enforces the Earliest On–Latest Off window. The [glossary](GLOSSARY.md) defines these terms, and the [ADRs](docs/adr/) hold the decisions. The region map is tuned on snapshots through the mount; it has to be re-tuned whenever the camera moves (see [Re-tuning the region map](#re-tuning-the-region-map)). On every push, CI runs the tests and validates and compiles the firmware.
+The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers the Heater as one climate entity, and enforces the Earliest On–Latest Off window. The [glossary](GLOSSARY.md) defines these terms, and the [ADRs](docs/adr/) hold the decisions. The region map is tuned on snapshots through the mount. A slide of the camera is realigned on the device; tilt, rotation or a change of distance needs the map re-tuned (see [Re-tuning the region map](#re-tuning-the-region-map)). On every push, CI runs the tests and validates and compiles the firmware.
 
 ## Where things live
 
@@ -13,7 +13,7 @@ The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers
 - **Architecture decisions:** [`docs/adr/`](docs/adr/), including how the Display is read ([ADR 0001](docs/adr/0001-on-device-region-sampling.md)).
 - **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg). The camera, glare roof, roof box, IR bracket and DHT22 clip are all described there.
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
-- **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder, stabiliser and Heater controller, with their host tests (and a simulated heater) in [`test/`](test/), and the ESPHome code that connects them to the camera, IR and entities.
+- **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder, realigner, stabiliser and Heater controller, with their host tests (and a simulated heater) in [`test/`](test/), and the ESPHome code that connects them to the camera, IR and entities.
 - **Tuning tools:** [`tools/tuning/`](tools/tuning/), the scripts that capture snapshots over IR and fit the region map to them (see [Re-tuning the region map](#re-tuning-the-region-map)).
 - **Bench IR check:** [`bench-ir.yaml`](bench-ir.yaml), `heater-cam.yaml` plus the EK8477 receiver for reading IR codes back. A bench tool, not firmware.
 - **Blueprint checklists:** [Morning Check](docs/morning-check-acceptance.md) and [Heater alerts](docs/heater-alerts-acceptance.md), manual acceptance steps to run in Home Assistant.
@@ -94,7 +94,7 @@ If WiFi fails, the device opens a fallback hotspot called `heater-cam-fallback`,
 
 ## Re-tuning the region map
 
-The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. It has to be re-tuned whenever the camera moves or is refocused: a camera moved 3 px or more makes the Display read as unreadable, and every command is blocked until it's re-tuned. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values.
+The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset within 20 px that fits, and records it in Last Problem. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable, and every command is blocked. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
 
 Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 frame. Backlight patches are judged by brightness. Everything else is judged against the *backlight level*, the mean of the backlight patches, and its threshold is a percentage of it, because the Heater dims its backlight to about half 20 s after the last press. The scripts in [`tools/tuning/`](tools/tuning/) do the measuring; the map itself lives in `tools/tuning/region_map.json`.
 
@@ -106,7 +106,7 @@ Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 f
 6. **Fit.** Run `python3 tools/tuning/fit.py tools/tuning/region_map.json tools/tuning/truth.json test/fixtures --fit tools/tuning/region_map.json`. It re-centres each segment for the camera being up to 2 px off and sets every threshold midway between dark and unlit. Check the margins it reports: a segment's should be well above 10, and a Mode label's 5–10 is as good as they get.
 7. **Render.** Run `python3 tools/tuning/render.py tools/tuning/region_map.json`. It writes the map into `heater-cam.yaml` and `test/mount_region_map.h`.
 8. **Test.** Run `make test`. Update the expected readings at the top of `test/test_display_decoder.cpp` to match the truth file. The knock tests check that no slide of the camera reads a wrong value.
-9. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`.
+9. **Push.** Run `esphome run heater-cam.yaml --device heater-cam.local`. Then set **Region offset X** and **Y** to 0 in Home Assistant: the snapshots show the camera as it now sits, so the slide is already in the map.
 10. **Check.** For each state, compare the Display with **Display lit**, **Display readable**, **Display Temperature** and **Heater Timer** on the device (and the Set Temperature and Mode on the climate entity), and with **Last Problem** after a command.
 11. **Keep it.** Commit the fixtures, `region_map.json`, `heater-cam.yaml` and `test/mount_region_map.h` together.
 
@@ -114,7 +114,7 @@ The camera runs at fixed exposure and gain (`aec_value`, `agc_value` and `contra
 
 ## Host tests
 
-The Display decoder, stabiliser and Heater controller are plain C++ with no ESPHome dependency. Their tests run on the host:
+The Display decoder, realigner, stabiliser and Heater controller are plain C++ with no ESPHome dependency. Their tests run on the host:
 
 ```bash
 make test    # needs make and g++; builds build/host_tests with -Werror, then runs it
@@ -163,7 +163,7 @@ It is separate from the Morning Check, so you can use either on its own. Run the
 
 ## Last Problem messages
 
-Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(time unknown)` until the clock is synced. The Heater alerts blueprint matches on its wording. The [glossary](GLOSSARY.md) defines the four kinds of problem. Here is what each message means:
+Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(time unknown)` until the clock is synced. The Heater alerts blueprint matches on its wording. The [glossary](GLOSSARY.md) defines the kinds of problem. Here is what each message means:
 
 | Message | Kind | Meaning |
 | --- | --- | --- |
@@ -171,6 +171,7 @@ Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(ti
 | `Turn-on refused: <reason>` | refused | The Heater was not turned on. The reason is `Clock not synced`, `before Earliest On`, `after Latest Off`, or `less than 1 h before Latest Off` (no whole hour left for the Heater Timer). |
 | `Preset refused: Heater is off` (or `in Fan Only`), or `Temperature change refused: ...` | refused | A preset or temperature needs the Heater in High Heat or Low Heat, so it was refused while the Heater was off or in Fan Only. |
 | `Command blocked: Display unreadable` | blocked | Nothing was sent, because the Display can't be read. The **Display readable** sensor shows it. |
+| `Realigned: offset +X, −Y` | realigned | The camera had slid, and the device moved the Region offset to match. Not a failure, so the alerts blueprint doesn't notify. |
 | `Turned off: Heater Timer could not be set` | turned off | The controller couldn't set the Heater Timer, so it switched the Heater off. |
 | `Turned off: turned on at the Heater outside the window` | turned off | Someone turned the Heater on at the Heater itself outside the Earliest On–Latest Off window, so the controller switched it off. |
 | `Turned off: found on outside the window after a restart` | turned off | The Heater was on outside the window when the controller started, so it was switched off. |
