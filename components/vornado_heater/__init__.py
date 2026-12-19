@@ -59,7 +59,8 @@ REGION_MAP_SCHEMA = cv.Schema(
     {
         cv.Required("backlight"): _regions(3),
         cv.Required("blank_ceiling"): cv.uint8_t,
-        cv.Required("alignment"): _regions(2),
+        cv.Required("alignment"): _regions(3),
+        cv.Required("left_edge"): _region,
         cv.Required("glare"): cv.uint8_t,
         cv.Required("display_temperature"): TEMPERATURE_SCHEMA,
         cv.Required("set_temperature"): TEMPERATURE_SCHEMA,
@@ -108,6 +109,7 @@ def _region_map(config):
         ("backlight", _std_array([_region_initializer(r) for r in config["backlight"]])),
         ("blank_ceiling", config["blank_ceiling"]),
         ("alignment", _std_array([_region_initializer(r) for r in config["alignment"]])),
+        ("left_edge", _region_initializer(config["left_edge"])),
         ("glare", config["glare"]),
         ("display_temperature", _temperature(config["display_temperature"])),
         ("set_temperature", _temperature(config["set_temperature"])),

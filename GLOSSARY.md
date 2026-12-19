@@ -2,7 +2,9 @@
 
 **Heater**: The Vornado space heater in the shed, a TAVH10 (sold at Costco as the AWRH, label EH1-0097-85). It is controlled only through its IR remote codes.
 
-**Display**: The heater's front LCD. While the heater is on it is backlit and readable. While it is off it is completely blank. A blank Display means the Heater is off, but a lit one does not always mean on: it stays lit for an 8-second countdown after the Heater is switched off.
+**Display**: The heater's front LCD. While the heater is on it is backlit and readable, brightly for about 20 s after a press and then dimmed to about half. While it is off it is completely blank. Between the two is the countdown.
+
+**Countdown**: The 9 seconds or so after the Heater is switched off, when the Display stays lit but shows only a single digit counting down from 8, then goes blank. The Heater counts as off during it.
 
 **Mode**: The Heater's heat setting: High Heat, Low Heat or Fan Only. The wavy-lines button steps Low Heat → High Heat → Fan Only, then back to Low Heat. Not a fan speed.
 _Avoid_: Fan speed, heat level

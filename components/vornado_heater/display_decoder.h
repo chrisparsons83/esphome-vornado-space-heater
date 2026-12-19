@@ -18,7 +18,10 @@ struct Frame {
   int height;
 };
 
-// A rectangle of the frame, judged by its mean brightness against a threshold
+// A rectangle of the frame, judged by its mean brightness against a threshold.
+// For a backlight patch the threshold is a brightness. For everything else it is
+// a percentage of the backlight level (the mean of the backlight patches),
+// because the Heater dims its backlight to about half 20 s after the last press.
 struct Region {
   int x;
   int y;
@@ -39,9 +42,13 @@ struct RegionMap {
   // A blank Display leaves every patch below this. A patch at or above it, but
   // below its own threshold, is too dim to call lit and too bright to call off.
   uint8_t blank_ceiling;
-  // Thin strokes of the printing that is there whenever the Display is lit, one
-  // upright and one level. Any of them not dark means the camera has moved.
-  std::array<Region, 2> alignment;
+  // Strips of the dark bezel just outside the LCD's left, top and bottom edges,
+  // dark below their threshold. One that isn't means the camera has moved
+  // towards it, far enough for a segment to slide off its region.
+  std::array<Region, 3> alignment;
+  // A strip of backlight just inside the LCD's left edge, lit at or above its
+  // threshold, for a camera moved the other way (the right edge is out of view)
+  Region left_edge;
   // A region this bright is washed out by glare and can't be trusted
   uint8_t glare;
   // Each pair is tens, ones
@@ -58,7 +65,8 @@ struct RegionMap {
   // Whether every region above passes the test
   template<typename Test> bool all_regions(Test test) const {
     auto all = [&](const auto &regions) { return std::all_of(regions.begin(), regions.end(), test); };
-    return all(backlight) && all(alignment) && all(display_temperature[0]) && all(display_temperature[1]) &&
+    return all(backlight) && all(alignment) && test(left_edge) && all(display_temperature[0]) &&
+           all(display_temperature[1]) &&
            all(set_temperature[0]) && all(set_temperature[1]) && all(heater_timer_tens) && all(heater_timer_ones) &&
            test(high_heat) && test(low_heat) && test(fan_only);
   }
@@ -76,6 +84,8 @@ struct DisplayReading {
   std::optional<Mode> mode;
   // 0 while the Heater shows 0, as it does when the timer is being set
   std::optional<int> heater_timer;
+  // Lit only by the countdown after an Off: a single digit, and nothing else
+  bool counting_down{false};
   // False when any region gives an invalid pattern. Check it before lit: a
   // backlight that is neither clearly on nor off leaves lit false too.
   bool readable{true};
@@ -83,7 +93,7 @@ struct DisplayReading {
   bool operator==(const DisplayReading &other) const {
     return lit == other.lit && display_temperature == other.display_temperature &&
            set_temperature == other.set_temperature && mode == other.mode && heater_timer == other.heater_timer &&
-           readable == other.readable;
+           counting_down == other.counting_down && readable == other.readable;
   }
 };
 

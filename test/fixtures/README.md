@@ -1,17 +1,24 @@
 # Display fixtures
 
-320x200 grayscale crops of the LCD, made from the phone photos on [Photograph the heater Display in each state](https://github.com/chrisparsons83/esphome-vornado-space-heater/issues/9). Each photo was turned upright, perspective-corrected to the LCD's four corners, converted to luma and shifted a few pixels to line up with the others, as a rigid mount would. The blank Display has no corners to find, so its crop reuses the framing of a lit one.
+Snapshots through the mount, taken by `tools/tuning/capture.sh`. Each `.pgm` is the 320 × 240 grayscale frame the decoder reads, converted from the `.jpg` beside it by `tools/tuning/to_pgm.py` with the device's own luma. The `.jpg`s are there to look at.
 
-They stand in until there are snapshots through the mount.
+`bright` was taken within 20 s of a press, `dim` after the Heater had dimmed its backlight to about half. The Display Temperature is whatever the shed was at the time. The same expectations are in `tools/tuning/truth.json`, for `fit.py`, and at the top of `test_display_decoder.cpp`.
 
-| Fixture | Display Temperature | Set | Mode | Timer | Note |
-| --- | --- | --- | --- | --- | --- |
-| `off` | | | | | blank Display |
-| `low_heat_set_68` | 67 | 68 | Low Heat | | |
-| `low_heat_set_68_timer_10` | 69 | 68 | Low Heat | 10 | glare hides a timer segment |
-| `high_heat_timer_10` | 69 | 68 | High Heat | 10 | glare hides a timer segment |
-| `fan_only_timer_10` | 69 | FA | Fan Only | 10 | glare hides a timer segment |
-| `low_heat_set_72_timer_10` | 69 | 72 | Low Heat | 10 | |
-| `low_heat_set_72` | 71 | 72 | Low Heat | | |
+| Fixture | Display Temperature | Set | Mode | Timer |
+| --- | --- | --- | --- | --- |
+| `low_heat_68_bright`, `_dim` | 71 | 68 | Low Heat | |
+| `high_heat_68_bright`, `_dim` | 71 | 68 | High Heat | |
+| `fan_only_bright`, `_dim` | 71 | FA | Fan Only | |
+| `low_heat_72_bright`, `_dim` | 71 | 72 | Low Heat | |
+| `low_heat_69_timer_3_bright`, `_dim` | 71 | 69 | Low Heat | 3 |
+| `low_heat_69_timer_10_bright` | 71 | 69 | Low Heat | 10 |
+| `low_heat_69_timer_10_dim` | 72 | 69 | Low Heat | 10 |
+| `low_heat_69_timer_12_bright` | 70 | 69 | Low Heat | 12 |
+| `low_heat_69_timer_12_dim` | 66 | 69 | Low Heat | 12 |
+| `high_heat_69_timer_12_bright` | 68 | 69 | High Heat | 12 |
+| `high_heat_69_timer_12_dim` | 70 | 69 | High Heat | 12 |
+| `countdown_8`, `_7`, `_6`, `_4`, `_3` | | | | |
+| `countdown_fading` | | | | |
+| `off` | | | | |
 
-**Missing: the off countdown.** The photo posted as the countdown is the same file as the "raised to 72" photo, so what the Display shows while counting down is still unknown and untested.
+The `countdown_` frames show only that digit, in the ones place of the Display Temperature, after an Off. `countdown_fading` caught the 1 as the backlight went out: the bottom of the frame was read after the top, so it's darker, and it must read as the countdown or not at all. `off` is the blank Display.

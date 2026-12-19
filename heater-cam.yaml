@@ -162,12 +162,24 @@ esp32_camera:
   # the full picture while aiming, use 0, 0, 320, 240. Keep the 4:3 shape, and
   # no smaller than 100 x 75, or the OV3660 can't fill the frame.
   window:
-    offset_x: 80
-    offset_y: 60
-    width: 160
-    height: 120
+    offset_x: 0
+    offset_y: 0
+    width: 320
+    height: 240
+  # The mount flips the picture top to bottom: ESPHome's default for both is
+  # true, and only vertical_flip is turned off.
+  vertical_flip: false
+  horizontal_mirror: true
   jpeg_quality: 10
   max_framerate: 5fps
+  # Fixed exposure and gain, so a region's brightness depends only on the
+  # Display, not on what the rest of the frame is doing. Tuned for the lit
+  # Display through the mount.
+  aec_mode: MANUAL
+  aec_value: 1200
+  agc_mode: MANUAL
+  agc_value: 4
+  contrast: 2
 
 # Camera streaming server
 esp32_camera_web_server:
@@ -190,74 +202,83 @@ vornado_heater:
   latest_off: latest_off
   # Where everything sits on the Display, in pixels of the camera frame, each as
   # [x, y, width, height, threshold]. Segments a to g run clockwise from the
-  # top, then the middle. The digits' and labels' regions are dark below their
-  # threshold.
-  # Provisional: measured on phone photos (test/phone_photo_region_map.h), so
-  # they must be re-tuned from a snapshot through the mount, then pushed by OTA.
+  # top, then the middle. Tuned on the mount snapshots in test/fixtures/ (the
+  # same numbers as test/mount_region_map.h): re-tune whenever the camera moves
+  # or is refocused (README, "Re-tuning the region map").
   region_map:
-    # Blank background, spread out: lit if any is at or above its threshold
+    # Patches of blank background, spread out: lit if any is at or above its
+    # threshold, a brightness
     backlight:
-      - [136, 92, 12, 12, 137]
-      - [4, 90, 12, 12, 132]
-      - [230, 90, 12, 12, 127]
+      - [121, 120, 5, 6, 60]
+      - [148, 50, 12, 8, 60]
+      - [280, 127, 12, 10, 60]
     # Every backlight patch of a blank Display is below this
-    blank_ceiling: 115
-    # Printing that is always there when lit, to catch a moved camera
-    alignment:
-      - [241, 46, 2, 5, 150]  # the T of TEMP
-      - [262, 39, 5, 2, 152]  # the O's of ROOM
+    blank_ceiling: 30
     # A region this bright is washed out by glare
     glare: 235
+    # From here on, a threshold is a percentage of the backlight level (the mean
+    # of the backlight patches)
+    # Strips of the dark bezel just outside the LCD's edges: dark below the
+    # threshold. One that is not means the camera has moved 3 px or more
+    # towards it.
+    alignment:
+      - [112, 118, 1, 4, 25]  # left of the left edge
+      - [195, 39, 4, 1, 28]  # above the top edge
+      - [195, 212, 4, 1, 75]  # below the bottom edge
+    # Backlight just inside the left edge: lit at or above the threshold, for a
+    # camera moved the other way (the right edge is out of view)
+    left_edge: [119, 118, 1, 4, 65]
+    # Digit segments and Mode labels: dark below the threshold
     display_temperature:
       tens:
-        a: [126, 14, 8, 3, 138]
-        b: [150, 24, 3, 8, 131]
-        c: [148, 58, 3, 8, 142]
-        d: [122, 76, 8, 3, 134]
-        e: [106, 57, 3, 8, 131]
-        f: [109, 24, 3, 8, 131]
-        g: [125, 43, 8, 3, 130]
+        a: [207, 65, 8, 1, 87]
+        b: [223, 72, 1, 8, 80]
+        c: [221, 100, 1, 6, 78]
+        d: [204, 122, 8, 1, 77]
+        e: [191, 98, 2, 8, 80]
+        f: [193, 76, 2, 8, 79]
+        g: [198, 93, 6, 1, 80]
       ones:
-        a: [190, 13, 8, 3, 143]
-        b: [208, 16, 3, 5, 154]
-        c: [212, 58, 3, 8, 145]
-        d: [186, 76, 8, 3, 136]
-        e: [166, 57, 3, 8, 131]
-        f: [169, 20, 3, 8, 140]
-        g: [195, 44, 5, 4, 155]
+        a: [248, 67, 6, 2, 82]
+        b: [266, 77, 1, 8, 76]
+        c: [264, 107, 1, 6, 75]
+        d: [240, 125, 8, 1, 75]
+        e: [234, 102, 2, 6, 76]
+        f: [236, 77, 1, 8, 77]
+        g: [245, 96, 8, 1, 78]
     set_temperature:
       tens:
-        a: [158, 118, 8, 3, 142]
-        b: [177, 126, 3, 8, 138]
-        c: [178, 163, 3, 3, 131]
-        d: [164, 172, 5, 4, 121]
-        e: [147, 150, 3, 8, 128]
-        f: [147, 129, 3, 5, 129]
-        g: [158, 144, 8, 3, 126]
+        a: [223, 155, 6, 3, 88]
+        b: [233, 164, 3, 8, 82]
+        c: [232, 182, 2, 6, 85]
+        d: [218, 192, 8, 3, 84]
+        e: [213, 179, 3, 6, 84]
+        f: [215, 167, 1, 8, 84]
+        g: [214, 173, 6, 3, 83]
       ones:
-        a: [204, 117, 5, 4, 145]
-        b: [221, 126, 3, 8, 138]
-        c: [224, 157, 3, 8, 128]
-        d: [205, 172, 8, 3, 133]
-        e: [193, 160, 3, 3, 139]
-        f: [191, 122, 3, 6, 132]
-        g: [203, 144, 8, 3, 138]
+        a: [251, 158, 8, 2, 88]
+        b: [261, 166, 3, 8, 86]
+        c: [260, 186, 2, 8, 84]
+        d: [247, 195, 8, 3, 86]
+        e: [241, 184, 2, 6, 83]
+        f: [242, 163, 3, 8, 85]
+        g: [253, 177, 8, 2, 87]
     heater_timer:
       tens:  # only ever a 1 or blank
-        b: [62, 139, 3, 4, 144]
-        c: [60, 156, 3, 8, 128]
+        b: [164, 155, 3, 8, 86]
+        c: [162, 176, 3, 8, 82]
       ones:
-        a: [104, 119, 3, 3, 128]
-        b: [109, 133, 3, 4, 135]
-        c: [107, 154, 3, 4, 126]
-        d: [93, 173, 5, 4, 134]
-        e: [76, 153, 3, 5, 126]
-        f: [78, 137, 3, 4, 132]
-        g: [87, 143, 8, 3, 130]
+        a: [179, 151, 8, 3, 87]
+        b: [191, 158, 3, 8, 85]
+        c: [189, 181, 3, 6, 83]
+        d: [179, 188, 6, 3, 85]
+        e: [171, 176, 3, 8, 82]
+        f: [173, 156, 3, 8, 85]
+        g: [179, 170, 8, 2, 84]
     # Mode labels
-    high_heat: [18, 25, 32, 3, 153]
-    low_heat: [34, 43, 28, 3, 162]
-    fan_only: [18, 64, 28, 3, 156]
+    high_heat: [137, 71, 34, 3, 100]
+    low_heat: [141, 88, 30, 4, 100]
+    fan_only: [137, 106, 30, 2, 98]
 
 # The Heater as one thermostat: off / heat / fan_only, with High Heat and Low
 # Heat presets. It shows what the Display shows, and reaches what's asked for by

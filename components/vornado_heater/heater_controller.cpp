@@ -20,7 +20,8 @@ static Mode next_mode(Mode mode) {
 }
 
 static HvacMode hvac_mode_of(const DisplayReading &reading) {
-  if (!reading.lit)
+  // Counting down after an Off is already off
+  if (!reading.lit || reading.counting_down)
     return HvacMode::OFF;
   return reading.mode == Mode::FAN_ONLY ? HvacMode::FAN_ONLY : HvacMode::HEAT;
 }
@@ -234,8 +235,10 @@ bool HeaterController::explains_(const DisplayReading &reading) {
       step.blanked = true;
       return true;
     }
-    // The countdown shows what was there, or where + presses for the Heater Timer
-    // got to before the Off: anything else was done at the Heater
+    if (reading.counting_down)
+      return !step.blanked;
+    // Until the countdown starts, what was there, or where + presses for the
+    // Heater Timer got to before the Off: anything else was done at the Heater
     return !step.blanked && reading.mode == before.mode &&
            (reading.set_temperature == before.set_temperature || this->restore_temperature_);
   }

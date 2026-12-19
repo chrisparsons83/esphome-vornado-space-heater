@@ -391,10 +391,31 @@ TEST_CASE("Last Problem says when the clock isn't known") {
 TEST_CASE("An Off isn't retried during its countdown") {
   Rig rig = on_rig();
   rig.command(set_hvac(HvacMode::OFF));
-  rig.run(7000);
-  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  rig.run(9000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
   rig.settle();
   CHECK(rig.heater.sent().size() == 1);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A Heater counting down after an Off shows as off, keeping its Set Temperature") {
+  Rig rig = on_rig(Mode::HIGH_HEAT, 72);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(5000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK_FALSE(rig.shown().preset.has_value());
+  CHECK(rig.shown().target_temperature == 72);
+}
+
+TEST_CASE("A Heater switched off at the Heater shows as off during its countdown") {
+  Rig rig = on_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.run(4000);
+  REQUIRE(rig.heater.display(rig.now).counting_down);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
   CHECK(rig.problems.empty());
 }
 
@@ -407,7 +428,7 @@ TEST_CASE("A turn-on during the countdown waits for the Off to be confirmed") {
   CHECK(rig.heater.on());
   REQUIRE(rig.heater.presses(Button::POWER) == 2);
   CHECK(rig.heater.sent()[1].button == Button::POWER);
-  CHECK(rig.heater.sent()[1].ms - rig.heater.sent()[0].ms >= 12000);
+  CHECK(rig.heater.sent()[1].ms - rig.heater.sent()[0].ms >= HeaterController::OFF_CONFIRM_MS);
   CHECK(rig.problems.empty());
 }
 
@@ -530,7 +551,8 @@ TEST_CASE("A Mode changed at the Heater during an Off's countdown ends the comma
 TEST_CASE("Turned back on at the Heater after our Off blanked the Display") {
   Rig rig = on_rig();
   rig.command(set_hvac(HvacMode::OFF));
-  rig.run(10000);  // the countdown is over, the Off not yet confirmed
+  // The countdown is over and 2 blank frames have been read, but the Off is not yet confirmed
+  rig.run(SimulatedHeater::COUNTDOWN_MS + 3000);
   REQUIRE_FALSE(rig.heater.display(rig.now).lit);
   rig.heater.press_at_heater(Button::POWER, rig.now);
   rig.settle();
@@ -894,7 +916,7 @@ TEST_CASE("A change at the Heater doesn't stop the Off at Latest Off") {
   Rig rig = heating_rig();
   at(rig, 17, 0);
   rig.heater.drop_next(Button::POWER);
-  rig.run(12000);
+  rig.run(HeaterController::OFF_CONFIRM_MS + 1000);
   REQUIRE(rig.heater.presses(Button::POWER) == 2);
   rig.heater.press_at_heater(Button::MODE, rig.now);
   rig.settle();

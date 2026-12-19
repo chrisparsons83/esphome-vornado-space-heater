@@ -17,7 +17,7 @@ namespace vornado_heater {
 
 class SimulatedHeater {
  public:
-  static constexpr uint32_t COUNTDOWN_MS = 8000;
+  static constexpr uint32_t COUNTDOWN_MS = 10000;
   // A Heater Timer being set locks in this long after the last press
   static constexpr uint32_t TIMER_LOCK_MS = 5000;
   // How long each half of its flashing lasts
@@ -97,9 +97,10 @@ class SimulatedHeater {
   DisplayReading display(uint32_t now_ms) {
     advance(now_ms);
     DisplayReading reading;
-    // Still lit, showing the same, while an Off counts down
+    // Still lit while an Off counts down, showing only the countdown
     reading.lit = on_ || (off_ms_ && now_ms - *off_ms_ < COUNTDOWN_MS);
-    if (!reading.lit)
+    reading.counting_down = reading.lit && !on_;
+    if (!reading.lit || reading.counting_down)
       return reading;
     reading.display_temperature = display_temperature_;
     reading.mode = mode_;
