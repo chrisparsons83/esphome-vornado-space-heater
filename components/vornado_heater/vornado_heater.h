@@ -70,10 +70,11 @@ class VornadoHeater : public Component, public camera::CameraListener {
   // The Region offset the entities hold
   RegionOffset region_offset_() const;
   // Writes a Region offset to the entities, which keep it
-  void set_region_offset_(RegionOffset offset);
+  void write_region_offset_(RegionOffset offset);
 
   RegionMap region_map_{};
   JpegGrayscaleDecoder jpeg_decoder_;
+  DisplayRealigner realigner_;
   DisplayStabiliser stabiliser_;
   HeaterController controller_;
   time::RealTimeClock *time_{nullptr};

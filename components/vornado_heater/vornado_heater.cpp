@@ -154,7 +154,7 @@ RegionOffset VornadoHeater::region_offset_() const {
   return {offset_pixels(this->region_offset_x_), offset_pixels(this->region_offset_y_)};
 }
 
-void VornadoHeater::set_region_offset_(RegionOffset offset) {
+void VornadoHeater::write_region_offset_(RegionOffset offset) {
   if (this->region_offset_x_ != nullptr)
     this->region_offset_x_->make_call().set_value(static_cast<float>(offset.x)).perform();
   if (this->region_offset_y_ != nullptr)
@@ -168,9 +168,9 @@ void VornadoHeater::read_frame_(camera::CameraImage &image, uint32_t now) {
     return;
   // A camera that has slid is realigned before the frame is read (ADR 0001)
   const RegionOffset current = this->region_offset_();
-  const RegionOffset offset = realign_frame(*frame, this->region_map_, current, this->controller_);
+  const RegionOffset offset = this->realigner_.add_frame(*frame, this->region_map_, current, this->controller_);
   if (!(offset == current))
-    this->set_region_offset_(offset);
+    this->write_region_offset_(offset);
   const DisplayReading reading = decode_display(*frame, shifted_region_map(this->region_map_, offset));
   ESP_LOGV(TAG, "Frame %dx%d: readable %s, lit %s", frame->width, frame->height, YESNO(reading.readable),
            YESNO(reading.lit));

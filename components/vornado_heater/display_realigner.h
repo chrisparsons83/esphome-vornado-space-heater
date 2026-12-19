@@ -14,8 +14,12 @@
 namespace esphome {
 namespace vornado_heater {
 
+// The smallest block of fitting Region offsets, each way, that is believed
+constexpr int REALIGN_MIN_BLOCK = 3;
+
 // How far a search looks from the current Region offset, and how far a Region
-// offset may be from zero: the Region offset entities take this range
+// offset may be from zero: the Region offset entities take this range.
+// heater-cam.yaml gives their limits: keep the two in step.
 constexpr int REALIGN_RANGE = 20;
 
 enum class RealignOutcome {
@@ -38,18 +42,33 @@ struct Realignment {
 using OffsetFit = std::function<std::optional<DisplayReading>(RegionOffset)>;
 
 // Searches the Region offsets within REALIGN_RANGE of current, and within the
-// range itself, for the ones that fit.
+// range itself, for the ones that fit. They must include a solid block of
+// REALIGN_MIN_BLOCK each way: a slide fits over a square of them, while a camera
+// that has tilted or moved closer can fit at a stray one and read wrong.
 Realignment search_offsets(RegionOffset current, const OffsetFit &fit);
 
 // Looks at one frame. The map is the one at a zero Region offset, and
 // current is the Region offset in use. Searches only when the Display is lit and its edges are out.
 Realignment realign(const Frame &frame, const RegionMap &map, RegionOffset current);
 
-// Realigns one frame on the device, and returns the Region offset to read it
-// with. When that differs from current, the realignment has been noted in the
-// controller's Last Problem, and the caller publishes it.
-RegionOffset realign_frame(const Frame &frame, const RegionMap &map, RegionOffset current,
-                           HeaterController &controller);
+// Realigns the Display frame by frame on the device. It takes two frames in a
+// row finding the same Region offset (within 1 px), so one bad frame, such as a
+// reflection over an edge strip, doesn't move the stored one.
+class DisplayRealigner {
+ public:
+  // Returns the Region offset to read this frame with. When that differs from
+  // current, the realignment has been noted in the controller's Last Problem,
+  // and the caller publishes it.
+  RegionOffset add_frame(const Frame &frame, const RegionMap &map, RegionOffset current, HeaterController &controller);
+
+ private:
+  // What the last frame found, waiting for this one to agree
+  struct Candidate {
+    RegionOffset from;
+    RegionOffset to;
+  };
+  std::optional<Candidate> candidate_;
+};
 
 // The Last Problem line for a realignment, without its time
 std::string realigned_message(RegionOffset offset);

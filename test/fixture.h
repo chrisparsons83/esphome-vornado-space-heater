@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -61,6 +62,22 @@ struct Image {
     for (uint8_t &pixel : result.pixels)
       pixel = static_cast<uint8_t>(std::min(255, pixel * percent / 100));
     return result;
+  }
+
+  // As a camera that has moved closer and turned would see it: scaled and
+  // rotated about the middle of the frame
+  Image zoomed(double scale, double degrees) const {
+    Image moved = *this;
+    const double angle = degrees * std::acos(-1.0) / 180, centre_x = width / 2.0, centre_y = height / 2.0;
+    for (int y = 0; y < height; y++)
+      for (int x = 0; x < width; x++) {
+        const double u = (x - centre_x) / scale, v = (y - centre_y) / scale;
+        const int from_x = static_cast<int>(std::lround(centre_x + u * std::cos(angle) + v * std::sin(angle)));
+        const int from_y = static_cast<int>(std::lround(centre_y - u * std::sin(angle) + v * std::cos(angle)));
+        moved.at(x, y) = pixels[static_cast<size_t>(std::clamp(from_y, 0, height - 1)) * width +
+                                std::clamp(from_x, 0, width - 1)];
+      }
+    return moved;
   }
 
   // The same picture as a camera knocked by (dx, dy) would see it

@@ -169,26 +169,10 @@ bool edges_aligned(const Frame &frame, const RegionMap &map) {
 
 RegionMap shifted_region_map(const RegionMap &map, RegionOffset offset) {
   RegionMap moved = map;
-  const auto move = [&](Region &region) {
+  RegionMap::for_each_region(moved, [&](Region &region) {
     region.x += offset.x;
     region.y += offset.y;
-  };
-  const auto move_all = [&](auto &regions) {
-    for (auto &region : regions)
-      move(region);
-  };
-  move_all(moved.backlight);
-  move_all(moved.alignment);
-  move(moved.left_edge);
-  for (auto &field : moved.display_temperature)
-    move_all(field);
-  for (auto &field : moved.set_temperature)
-    move_all(field);
-  move_all(moved.heater_timer_tens);
-  move_all(moved.heater_timer_ones);
-  move(moved.high_heat);
-  move(moved.low_heat);
-  move(moved.fan_only);
+  });
   return moved;
 }
 

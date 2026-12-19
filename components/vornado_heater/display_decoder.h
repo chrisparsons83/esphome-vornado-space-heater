@@ -62,13 +62,32 @@ struct RegionMap {
   Region low_heat;
   Region fan_only;
 
+  // Calls visit on every region above, of a const map or not. The one list of
+  // them: a region added above goes here too.
+  template<typename Map, typename Visit> static void for_each_region(Map &map, Visit visit) {
+    const auto visit_all = [&](auto &regions) {
+      for (auto &region : regions)
+        visit(region);
+    };
+    visit_all(map.backlight);
+    visit_all(map.alignment);
+    visit(map.left_edge);
+    for (auto &field : map.display_temperature)
+      visit_all(field);
+    for (auto &field : map.set_temperature)
+      visit_all(field);
+    visit_all(map.heater_timer_tens);
+    visit_all(map.heater_timer_ones);
+    visit(map.high_heat);
+    visit(map.low_heat);
+    visit(map.fan_only);
+  }
+
   // Whether every region above passes the test
   template<typename Test> bool all_regions(Test test) const {
-    auto all = [&](const auto &regions) { return std::all_of(regions.begin(), regions.end(), test); };
-    return all(backlight) && all(alignment) && test(left_edge) && all(display_temperature[0]) &&
-           all(display_temperature[1]) &&
-           all(set_temperature[0]) && all(set_temperature[1]) && all(heater_timer_tens) && all(heater_timer_ones) &&
-           test(high_heat) && test(low_heat) && test(fan_only);
+    bool all = true;
+    for_each_region(*this, [&](const Region &region) { all = all && test(region); });
+    return all;
   }
 };
 

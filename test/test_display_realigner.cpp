@@ -26,8 +26,24 @@ static DisplayReading reading_showing(int temperature) {
   return reading;
 }
 
+using Fits = std::vector<std::pair<RegionOffset, DisplayReading>>;
+
+// A square of fits from a corner, all giving one reading
+static Fits block(RegionOffset corner, const DisplayReading &reading, int size = 3) {
+  Fits fits;
+  for (int y = 0; y < size; y++)
+    for (int x = 0; x < size; x++)
+      fits.push_back({{corner.x + x, corner.y + y}, reading});
+  return fits;
+}
+
+static Fits together(Fits fits, const Fits &more) {
+  fits.insert(fits.end(), more.begin(), more.end());
+  return fits;
+}
+
 // Region offsets that fit, each with the reading it gives
-static OffsetFit fitting(std::vector<std::pair<RegionOffset, DisplayReading>> fits) {
+static OffsetFit fitting(Fits fits) {
   return [fits](RegionOffset offset) -> std::optional<DisplayReading> {
     for (const auto &[at, reading] : fits)
       if (at == offset)
@@ -44,18 +60,40 @@ static bool readable_after(const Realignment &search, int dx, int dy) {
 
 TEST_CASE("Fits that are apart from one another are more than one match, so the Display stays unreadable") {
   const DisplayReading same = reading_showing(71);
-  const Realignment found = search_offsets({0, 0}, fitting({{{0, 0}, same}, {{9, 0}, same}}));
+  const Realignment found = search_offsets({0, 0}, fitting(together(block({-1, -1}, same), block({8, -1}, same))));
   CHECK(found.outcome == RealignOutcome::NOT_FOUND);
   CHECK(found.offset == RegionOffset{0, 0});
   CHECK_FALSE(readable_after(found, 9, 0));
 }
 
 TEST_CASE("Fits that give different readings are more than one match, so the Display stays unreadable") {
-  const Realignment found = search_offsets({0, 0}, fitting({{{4, 0}, reading_showing(71)},
-                                                             {{5, 0}, reading_showing(72)}}));
+  const Realignment found = search_offsets(
+      {0, 0}, fitting(together(block({2, -1}, reading_showing(71)), block({5, -1}, reading_showing(72)))));
   CHECK(found.outcome == RealignOutcome::NOT_FOUND);
   CHECK(found.offset == RegionOffset{0, 0});
   CHECK_FALSE(readable_after(found, 5, 0));
+}
+
+TEST_CASE("A solid 3x3 block of fits is believed, at its middle") {
+  const Realignment found = search_offsets({0, 0}, fitting(block({3, -5}, reading_showing(71))));
+  CHECK(found.outcome == RealignOutcome::FOUND);
+  CHECK(found.offset == RegionOffset{4, -4});
+}
+
+TEST_CASE("Fits with no solid 3x3 block are not believed") {
+  const DisplayReading same = reading_showing(71);
+  const Fits lone{{{4, 0}, same}};
+  const Fits diagonal{{{4, 0}, same}, {{5, 1}, same}, {{6, 2}, same}, {{7, 3}, same}};
+  for (const Fits &fits : {lone, diagonal, block({4, 0}, same, 2)})
+    CHECK(search_offsets({0, 0}, fitting(fits)).outcome == RealignOutcome::NOT_FOUND);
+}
+
+TEST_CASE("A camera that has moved closer and turned is not realigned to a wrong reading") {
+  // A single Region offset fits this frame, and reads it wrong
+  const Image moved = Image::load("low_heat_68_bright").zoomed(1.02, 1).shifted(0, 4);
+  const Realignment found = realign(moved.frame(), MOUNT_REGION_MAP, {0, 0});
+  CHECK(found.outcome == RealignOutcome::NOT_FOUND);
+  CHECK(found.offset == RegionOffset{0, 0});
 }
 
 TEST_CASE("A slide is found to within 1 px, and the Display then reads as it does at rest") {
@@ -127,20 +165,63 @@ TEST_CASE("The search looks within 20 px of the current Region offset, and never
   }
 }
 
-TEST_CASE("A realignment gives back the Region offset to publish, and records it in Last Problem with its time") {
+// Feeds frames to a realigner, keeping the Region offset as the device does
+struct Realigning {
+  DisplayRealigner realigner;
   HeaterController controller;
-  controller.set_clock(14 * 60 + 2);
+  RegionOffset offset{0, 0};
+
+  RegionOffset see(const Image &image) {
+    offset = realigner.add_frame(image.frame(), MOUNT_REGION_MAP, offset, controller);
+    return offset;
+  }
+};
+
+TEST_CASE("Two frames in a row that find the slide give the Region offset to publish, and record it in Last Problem") {
+  Realigning device;
+  device.controller.set_clock(14 * 60 + 2);
   const Image moved = Image::load("low_heat_68_dim").shifted(3, -3);
-  CHECK(realign_frame(moved.frame(), MOUNT_REGION_MAP, {0, 0}, controller) == RegionOffset{3, -3});
-  CHECK(controller.take_problem() == std::optional<std::string>("Realigned: offset +3, \u22123 (14:02)"));
+  CHECK(device.see(moved) == RegionOffset{0, 0});
+  CHECK_FALSE(device.controller.take_problem().has_value());
+  CHECK(device.see(moved) == RegionOffset{3, -3});
+  CHECK(device.controller.take_problem() == std::optional<std::string>("Realigned: offset +3, \u22123 (14:02)"));
+  // It reads at the new Region offset from then on
+  CHECK(device.see(moved) == RegionOffset{3, -3});
+  CHECK_FALSE(device.controller.take_problem().has_value());
 }
 
-TEST_CASE("A frame with no realignment keeps the Region offset and records nothing") {
-  HeaterController controller;
+TEST_CASE("One bad frame doesn't move the Region offset, even when another follows later") {
+  Realigning device;
   const Image image = Image::load("low_heat_68_dim");
-  CHECK(realign_frame(image.frame(), MOUNT_REGION_MAP, {0, 0}, controller) == RegionOffset{0, 0});
-  CHECK(realign_frame(image.shifted(25, 0).frame(), MOUNT_REGION_MAP, {0, 0}, controller) == RegionOffset{0, 0});
-  CHECK_FALSE(controller.take_problem().has_value());
+  const Image moved = image.shifted(3, -3);
+  for (const Image *seen : {&moved, &image, &moved})
+    CHECK(device.see(*seen) == RegionOffset{0, 0});
+  CHECK_FALSE(device.controller.take_problem().has_value());
+}
+
+TEST_CASE("Two frames that find different slides don't move the Region offset") {
+  Realigning device;
+  const Image image = Image::load("low_heat_68_dim");
+  CHECK(device.see(image.shifted(3, -3)) == RegionOffset{0, 0});
+  CHECK(device.see(image.shifted(-8, 5)) == RegionOffset{0, 0});
+  CHECK(device.see(image.shifted(-8, 5)) == RegionOffset{-8, 5});
+}
+
+TEST_CASE("A Region offset changed between two frames is used before the slide is looked for again") {
+  Realigning device;
+  const Image moved = Image::load("low_heat_68_dim").shifted(3, -3);
+  device.see(moved);
+  device.offset = {-10, 0};
+  CHECK(device.see(moved) == RegionOffset{-10, 0});
+  CHECK(device.see(moved) == RegionOffset{3, -3});
+}
+
+TEST_CASE("A slide outside the range records nothing") {
+  Realigning device;
+  const Image moved = Image::load("low_heat_68_dim").shifted(25, 0);
+  device.see(moved);
+  CHECK(device.see(moved) == RegionOffset{0, 0});
+  CHECK_FALSE(device.controller.take_problem().has_value());
 }
 
 TEST_CASE("The Last Problem line for a realignment gives the Region offset, with a minus sign") {

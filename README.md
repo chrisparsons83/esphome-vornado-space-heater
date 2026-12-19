@@ -94,7 +94,7 @@ If WiFi fails, the device opens a fallback hotspot called `heater-cam-fallback`,
 
 ## Re-tuning the region map
 
-The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset within 20 px that fits, and records it in Last Problem. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable, and every command is blocked. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
+The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset, within about 20 px, that fits, and records it in Last Problem. That also undoes a **Region offset X** or **Y** you set yourself, if it leaves the edges out while the Display is lit. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable, and every command is blocked. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
 
 Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 frame. Backlight patches are judged by brightness. Everything else is judged against the *backlight level*, the mean of the backlight patches, and its threshold is a percentage of it, because the Heater dims its backlight to about half 20 s after the last press. The scripts in [`tools/tuning/`](tools/tuning/) do the measuring; the map itself lives in `tools/tuning/region_map.json`.
 
@@ -163,7 +163,7 @@ It is separate from the Morning Check, so you can use either on its own. Run the
 
 ## Last Problem messages
 
-Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(time unknown)` until the clock is synced. The Heater alerts blueprint matches on its wording. The [glossary](GLOSSARY.md) defines the kinds of problem. Here is what each message means:
+Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(time unknown)` until the clock is synced. The Heater alerts blueprint matches on its wording. The [glossary](GLOSSARY.md) defines the four kinds of failure; a realignment is recorded here too, though it isn't one. Here is what each message means:
 
 | Message | Kind | Meaning |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(ti
 | `Turn-on refused: <reason>` | refused | The Heater was not turned on. The reason is `Clock not synced`, `before Earliest On`, `after Latest Off`, or `less than 1 h before Latest Off` (no whole hour left for the Heater Timer). |
 | `Preset refused: Heater is off` (or `in Fan Only`), or `Temperature change refused: ...` | refused | A preset or temperature needs the Heater in High Heat or Low Heat, so it was refused while the Heater was off or in Fan Only. |
 | `Command blocked: Display unreadable` | blocked | Nothing was sent, because the Display can't be read. The **Display readable** sensor shows it. |
-| `Realigned: offset +X, −Y` | realigned | The camera had slid, and the device moved the Region offset to match. Not a failure, so the alerts blueprint doesn't notify. |
+| `Realigned: offset +X, −Y` | not a failure | The camera had slid, and the device moved the Region offset to match. The alerts blueprint doesn't notify. |
 | `Turned off: Heater Timer could not be set` | turned off | The controller couldn't set the Heater Timer, so it switched the Heater off. |
 | `Turned off: turned on at the Heater outside the window` | turned off | Someone turned the Heater on at the Heater itself outside the Earliest On–Latest Off window, so the controller switched it off. |
 | `Turned off: found on outside the window after a restart` | turned off | The Heater was on outside the window when the controller started, so it was switched off. |
