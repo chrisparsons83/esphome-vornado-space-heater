@@ -2,7 +2,8 @@ blueprint:
   name: Heater Morning Check
   author: chrisparsons83
   domain: automation
-  min_version: 2026.11.0
+  homeassistant:
+    min_version: 2026.11.0
   source_url: https://github.com/chrisparsons83/esphome-vornado-space-heater/blob/main/blueprints/automation/morning_check.yaml
   description: >-
     Turns the shed Heater on in the morning if the shed is cold.

@@ -2,7 +2,8 @@ blueprint:
   name: Heater alerts
   author: chrisparsons83
   domain: automation
-  min_version: 2026.11.0
+  homeassistant:
+    min_version: 2026.11.0
   source_url: https://github.com/chrisparsons83/esphome-vornado-space-heater/blob/main/blueprints/automation/heater_alerts.yaml
   description: >-
     Sends a notification when the shed Heater needs attention. It is kept apart from the Morning Check, so you
