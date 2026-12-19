@@ -145,7 +145,7 @@ The Morning Check's temperatures are in °F, so Home Assistant should use the US
    - **Check Point 1–3**, each a time and a threshold in °F. A blank time disables that Check Point. The defaults are 07:00 below 40 °F and 08:00 below 50 °F, and Check Point 3 is blank (its threshold is 60 °F once you set a time)
    - **Turn-on preset**, High Heat (the default) or Low Heat
    - **Set Temperature (°F)**, 68 by default
-   - **Days of the week**, every day by default
+   - **Days of the week**, Monday to Friday by default
 
 3. Run the [Morning Check checklist](docs/morning-check-acceptance.md).
 
