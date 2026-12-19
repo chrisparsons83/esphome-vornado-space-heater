@@ -99,7 +99,7 @@ TEST_CASE("A camera that has moved closer and turned is not realigned to a wrong
 TEST_CASE("A slide is found to within 1 px, and the Display then reads as it does at rest") {
   // The fit block is centred on the slide, though its middle can fall a pixel
   // off where it is even (the decoder's tolerance covers that)
-  for (const char *name : {"low_heat_68_dim", "high_heat_69_timer_12_dim"}) {
+  for (const char *name : {"low_heat_68_dim", "high_heat_68_timer_12_dim"}) {
     CAPTURE(std::string(name));
     const Image image = Image::load(name);
     const DisplayReading at_rest = decode_display(image.frame(), MOUNT_REGION_MAP);

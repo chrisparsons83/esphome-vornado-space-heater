@@ -245,9 +245,9 @@ vornado_heater:
     # Patches of blank background, spread out: lit if any is at or above its
     # threshold, a brightness
     backlight:
-      - [121, 120, 5, 6, 60]
-      - [148, 50, 12, 8, 60]
-      - [280, 127, 12, 10, 60]
+      - [123, 119, 5, 6, 60]
+      - [149, 49, 12, 8, 60]
+      - [281, 126, 12, 10, 60]
     # Every backlight patch of a blank Display is below this
     blank_ceiling: 30
     # A region this bright is washed out by glare
@@ -258,63 +258,63 @@ vornado_heater:
     # threshold. One that is not means the camera has moved 3 px or more
     # towards it.
     alignment:
-      - [112, 118, 1, 4, 25]  # left of the left edge
-      - [195, 39, 4, 1, 28]  # above the top edge
-      - [195, 212, 4, 1, 75]  # below the bottom edge
+      - [117, 124, 1, 4, 75]  # left of the left edge
+      - [195, 40, 4, 1, 65]  # above the top edge
+      - [192, 209, 4, 1, 64]  # below the bottom edge
     # Backlight just inside the left edge: lit at or above the threshold, for a
     # camera moved the other way (the right edge is out of view)
-    left_edge: [119, 118, 1, 4, 65]
+    left_edge: [122, 124, 1, 4, 75]
     # Digit segments and Mode labels: dark below the threshold
     display_temperature:
       tens:
-        a: [207, 65, 8, 1, 87]
-        b: [223, 72, 1, 8, 80]
-        c: [221, 100, 1, 6, 78]
-        d: [204, 122, 8, 1, 77]
-        e: [191, 98, 2, 8, 80]
-        f: [193, 76, 2, 8, 79]
-        g: [198, 93, 6, 1, 80]
+        a: [211, 65, 8, 1, 86]
+        b: [223, 71, 1, 8, 79]
+        c: [221, 100, 1, 8, 78]
+        d: [208, 120, 6, 1, 81]
+        e: [192, 100, 1, 8, 81]
+        f: [194, 78, 1, 8, 79]
+        g: [200, 91, 6, 2, 84]
       ones:
-        a: [248, 67, 6, 2, 82]
-        b: [266, 77, 1, 8, 76]
-        c: [264, 107, 1, 6, 75]
-        d: [240, 125, 8, 1, 75]
-        e: [234, 102, 2, 6, 76]
-        f: [236, 77, 1, 8, 77]
-        g: [245, 96, 8, 1, 78]
+        a: [248, 67, 6, 1, 85]
+        b: [265, 76, 1, 8, 77]
+        c: [263, 109, 1, 6, 77]
+        d: [239, 122, 8, 2, 80]
+        e: [234, 100, 1, 6, 78]
+        f: [236, 78, 1, 8, 75]
+        g: [245, 94, 8, 2, 81]
     set_temperature:
       tens:
-        a: [223, 155, 6, 3, 88]
-        b: [233, 164, 3, 8, 82]
-        c: [232, 182, 2, 6, 85]
-        d: [218, 192, 8, 3, 84]
-        e: [213, 179, 3, 6, 84]
-        f: [215, 167, 1, 8, 84]
-        g: [214, 173, 6, 3, 83]
+        a: [222, 152, 6, 3, 89]
+        b: [233, 160, 3, 8, 84]
+        c: [232, 180, 2, 6, 85]
+        d: [222, 189, 6, 3, 83]
+        e: [213, 176, 3, 8, 84]
+        f: [215, 166, 2, 8, 83]
+        g: [214, 170, 6, 3, 83]
       ones:
-        a: [251, 158, 8, 2, 88]
-        b: [261, 166, 3, 8, 86]
-        c: [260, 186, 2, 8, 84]
-        d: [247, 195, 8, 3, 86]
-        e: [241, 184, 2, 6, 83]
-        f: [242, 163, 3, 8, 85]
-        g: [253, 177, 8, 2, 87]
+        a: [250, 155, 8, 2, 89]
+        b: [261, 163, 2, 8, 84]
+        c: [260, 182, 2, 6, 87]
+        d: [249, 192, 6, 3, 89]
+        e: [241, 180, 2, 6, 85]
+        f: [242, 160, 3, 8, 87]
+        g: [251, 173, 8, 3, 88]
     heater_timer:
       tens:  # only ever a 1 or blank
-        b: [164, 155, 3, 8, 86]
-        c: [162, 176, 3, 8, 82]
+        b: [165, 152, 3, 6, 89]
+        c: [163, 172, 3, 6, 84]
       ones:
-        a: [179, 151, 8, 3, 87]
-        b: [191, 158, 3, 8, 85]
-        c: [189, 181, 3, 6, 83]
-        d: [179, 188, 6, 3, 85]
-        e: [171, 176, 3, 8, 82]
-        f: [173, 156, 3, 8, 85]
-        g: [179, 170, 8, 2, 84]
+        a: [183, 149, 8, 2, 90]
+        b: [192, 155, 2, 8, 88]
+        c: [190, 177, 2, 6, 85]
+        d: [179, 185, 6, 2, 86]
+        e: [172, 174, 2, 8, 84]
+        f: [174, 153, 2, 8, 88]
+        g: [178, 166, 8, 3, 86]
     # Mode labels
-    high_heat: [137, 71, 34, 3, 100]
-    low_heat: [141, 88, 30, 4, 100]
-    fan_only: [137, 106, 30, 2, 98]
+    high_heat: [137, 69, 30, 4, 99]
+    low_heat: [145, 88, 30, 2, 100]
+    fan_only: [139, 105, 30, 2, 99]
 
 # The Heater as one thermostat: off / heat / fan_only, with High Heat and Low
 # Heat presets. It shows what the Display shows, and reaches what's asked for by
