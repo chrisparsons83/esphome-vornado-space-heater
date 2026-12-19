@@ -178,6 +178,25 @@ TEST_CASE("A frame from before a long gap doesn't count towards a match") {
   CHECK(stabiliser.add_frame(lit_reading(67), 61000).readable);
 }
 
+TEST_CASE("Display lit keeps updating while the Display can't be read") {
+  DisplayStabiliser stabiliser = showing_67();
+  CHECK(stabiliser.lit() == true);
+
+  DisplayReading dark = lit_reading(67);
+  dark.lit = false;
+  dark.readable = false;
+  const DisplayChanges went_out = stabiliser.add_frame(dark, 3000);
+  CHECK(went_out.lit);
+  CHECK(stabiliser.lit() == false);
+  // The rest of the reading stays as it last was
+  CHECK(stabiliser.reading()->display_temperature == 67);
+
+  CHECK_FALSE(stabiliser.add_frame(dark, 4000).any());
+  const DisplayChanges came_back = stabiliser.add_frame(lit_reading(67), 5000);
+  CHECK(came_back.lit);
+  CHECK(stabiliser.lit() == true);
+}
+
 TEST_CASE("The 10 s still holds when the millisecond clock wraps") {
   DisplayStabiliser stabiliser;
   const uint32_t before_wrap = UINT32_MAX - 2000;

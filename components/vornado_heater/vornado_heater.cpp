@@ -92,6 +92,7 @@ void VornadoHeater::loop() {
   }
   this->publish_(this->stabiliser_.tick(now));
   this->controller_.set_display_readable(this->stabiliser_.readable() == true);
+  this->controller_.set_display_lit(this->stabiliser_.lit() == true);
 
   if (const auto button = this->controller_.tick(now))
     this->press_(*button);
@@ -199,7 +200,7 @@ void VornadoHeater::publish_(const DisplayChanges &changes) {
       this->display_readable_binary_sensor_->publish_state(readable);
   }
   if (changes.lit && this->display_lit_binary_sensor_ != nullptr)
-    this->display_lit_binary_sensor_->publish_state(reading->lit);
+    this->display_lit_binary_sensor_->publish_state(this->stabiliser_.lit() == true);
   // Unknown while the Display can't be read, rather than stale values shown as current
   if (changes.display_temperature && this->display_temperature_sensor_ != nullptr)
     this->display_temperature_sensor_->publish_state(readable ? to_state(reading->display_temperature) : NAN);

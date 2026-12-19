@@ -25,7 +25,8 @@ struct Rig {
   HeaterController controller;
   uint32_t now{0};
   uint32_t since_frame_ms{0};
-  // Off to stop frames arriving
+  // Off to make the Display unreadable while frames keep arriving, as when the
+  // camera has moved. Display lit still follows the backlight.
   bool camera{true};
   // The longest the controller has gone between two confirmed readings
   uint32_t longest_unread_ms{0};
@@ -46,8 +47,13 @@ struct Rig {
       const bool frame = since_frame_ms == FRAME_MS;
       if (frame)
         since_frame_ms = 0;
-      if (camera && frame) {
-        stabiliser.add_frame(heater.display(now), now);
+      if (frame) {
+        DisplayReading reading = heater.display(now);
+        if (!camera) {
+          reading.readable = false;
+          reading.counting_down = false;
+        }
+        stabiliser.add_frame(reading, now);
         if (stabiliser.matched()) {
           longest_unread_ms = std::max(longest_unread_ms, now - confirmed_ms);
           confirmed_ms = now;
@@ -56,6 +62,7 @@ struct Rig {
       }
       stabiliser.tick(now);
       controller.set_display_readable(stabiliser.readable() == true);
+      controller.set_display_lit(stabiliser.lit() == true);
       if (const auto button = controller.tick(now))
         heater.press(*button, now);
       if (const auto problem = controller.take_problem())

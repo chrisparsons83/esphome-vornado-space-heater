@@ -9,15 +9,24 @@ DisplayChanges DisplayStabiliser::add_frame(const DisplayReading &reading, uint3
       reading.readable && previous_reading_ == reading && now_ms - previous_reading_ms_ < UNREADABLE_AFTER_MS;
   previous_reading_ = reading;
   previous_reading_ms_ = now_ms;
+  DisplayChanges changes;
+  // The backlight is followed from every frame, so a Blind Off can see it go
+  // out while the rest of the Display can't be read
+  if (reading_ && lit_ != reading.lit) {
+    lit_ = reading.lit;
+    changes.lit = true;
+  }
   if (!matched_)
-    return {};
+    return changes;
   matched_ms_ = now_ms;
 
   // While unreadable the sensors show unknown, so they come back even if unchanged
   const bool was_readable = readable_ == true;
-  DisplayChanges changes;
   changes.readable = !was_readable;
-  changes.lit = !reading_ || reading_->lit != reading.lit;
+  if (!reading_) {
+    changes.lit = true;
+    lit_ = reading.lit;
+  }
   changes.display_temperature =
       !was_readable || !reading_ || reading_->display_temperature != reading.display_temperature;
   changes.heater_timer = !was_readable || !reading_ || reading_->heater_timer != reading.heater_timer;

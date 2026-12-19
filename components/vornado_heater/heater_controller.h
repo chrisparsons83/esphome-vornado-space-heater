@@ -55,6 +55,9 @@ class HeaterController {
   // Longer for an Off: the Display stays lit for a Countdown that blanks about
   // 9 s after the press, and a blank Display takes 2 frames to confirm
   static constexpr uint32_t OFF_CONFIRM_MS = 15000;
+  // A Blind Off watches the Display lit first, a little longer than the Countdown,
+  // in case the Heater is already off and only counting down
+  static constexpr uint32_t BLIND_OFF_WAIT_MS = 10000;
   // Past the time a press has to show up by this long, with no reading at all, the
   // command is given up
   static constexpr uint32_t NOT_READ_MS = 10000;
@@ -87,9 +90,12 @@ class HeaterController {
   // Minutes after midnight, or empty if the time isn't known
   void set_clock(std::optional<int> minute_of_day) { this->minute_of_day_ = minute_of_day; }
 
-  // Whether the Display can be read now, from the stabiliser. While it can't, nothing
-  // is pressed, no command is taken and the Room Temperature is the Shed Sensor's.
+  // Whether the Display can be read now, from the stabiliser. While it can't, only
+  // a Blind Off is pressed and the Room Temperature is the Shed Sensor's.
   void set_display_readable(bool readable) { this->display_unreadable_ = !readable; }
+  // Whether the Display's backlight is lit, which keeps updating while the
+  // Display can't be read
+  void set_display_lit(bool lit) { this->display_lit_ = lit; }
 
   // The window the Heater may run in, in minutes after midnight
   void set_earliest_on(int minute_of_day) { this->earliest_on_ = minute_of_day; }
@@ -170,7 +176,18 @@ class HeaterController {
     uint32_t confirm_ms;
   };
 
+  // An Off carried out while the Display is lit but can't be read. Waits for the
+  // backlight to go out, presses Power once, then waits for it to go out again.
+  struct BlindOff {
+    bool pressed{false};
+    std::optional<uint32_t> since_ms;
+  };
+
   bool accepts_(const ClimateCommand &command);
+  bool can_blind_off_(const ClimateCommand &command) const;
+  std::optional<Button> tick_blind_off_(uint32_t now_ms);
+  void start_own_blind_off_(uint32_t now_ms);
+  void complete_blind_off_();
   bool turning_off_() const { return this->target_ && this->target_->hvac_mode == HvacMode::OFF; }
   bool in_window_() const;
   // Why Home Assistant can't turn the Heater on now, or null
@@ -212,6 +229,11 @@ class HeaterController {
   bool unread_{false};
   // The Display can't be read now, as the stabiliser last said
   bool display_unreadable_{false};
+  // The Display's backlight is lit, as the stabiliser last said
+  bool display_lit_{false};
+  // A Blind Off in progress, and the last one having worked
+  std::optional<BlindOff> blind_off_;
+  bool blind_off_done_{false};
   // When the Display was first read lit outside the window
   std::optional<uint32_t> outside_since_ms_;
   // The Heater Timer has gone from the Display since then

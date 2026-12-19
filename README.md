@@ -92,9 +92,17 @@ The clock is set by SNTP, and its timezone is that of the computer that builds t
 
 If WiFi fails, the device opens a fallback hotspot called `heater-cam-fallback`, with a captive portal.
 
+## Using the Heater
+
+Turn the Heater on and off with the **Heater** climate entity in Home Assistant: Off, Heat (with the High Heat or Low Heat preset) and Fan only. Switching the Heater off ends the Morning Check for the day.
+
+While the Display is unreadable, Off still works if the Display is lit: this is a Blind Off. The device waits out a possible Countdown, presses Power once and counts the Off as done once the Display goes dark. It never retries, and it records an abandoned Off in Last Problem if the Display stays lit. Every other command is blocked until the Display can be read.
+
+As an emergency fallback, the device's web server has a raw Power press, `POST /button/Power/press`, which toggles the Heater regardless of its state. Check the snapshot port (`http://<device>:8081/`) first, because pressing it while the Heater is off turns it on. The five raw IR buttons (Power, Mode, +, − and Timer) stay on the web server, but are disabled by default in Home Assistant; use the climate entity there.
+
 ## Re-tuning the region map
 
-The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset, within about 20 px, that fits, and records it in Last Problem. That also undoes a **Region offset X** or **Y** you set yourself, if it leaves the edges out while the Display is lit. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable, and every command is blocked. [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
+The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset, within about 20 px, that fits, and records it in Last Problem. That also undoes a **Region offset X** or **Y** you set yourself, if it leaves the edges out while the Display is lit. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable: every command is blocked except an Off while the Display is lit (a Blind Off). [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
 
 Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 frame. Backlight patches are judged by brightness. Everything else is judged against the *backlight level*, the mean of the backlight patches, and its threshold is a percentage of it, because the Heater dims its backlight to about half 20 s after the last press. The scripts in [`tools/tuning/`](tools/tuning/) do the measuring; the map itself lives in `tools/tuning/region_map.json`.
 
@@ -167,10 +175,10 @@ Last Problem holds one short line: what happened and when, as `(HH:MM)`, or `(ti
 
 | Message | Kind | Meaning |
 | --- | --- | --- |
-| `Turn-on abandoned: <reason>` (also `Turn-off`, `Mode change`, `Temperature change`) | abandoned | The command gave up part-way. The reason is `Power not confirmed`, `Mode not confirmed` or `Set Temperature not confirmed` (the press never showed on the Display), `Display changed at the Heater`, or `Display not read`. |
+| `Turn-on abandoned: <reason>` (also `Turn-off`, `Mode change`, `Temperature change`) | abandoned | The command gave up part-way. The reason is `Power not confirmed`, `Mode not confirmed` or `Set Temperature not confirmed` (the press never showed on the Display), `Display changed at the Heater`, `Display not read`, or `Display stayed lit after the press` (a Blind Off). |
 | `Turn-on refused: <reason>` | refused | The Heater was not turned on. The reason is `Clock not synced`, `before Earliest On`, `after Latest Off`, or `less than 1 h before Latest Off` (no whole hour left for the Heater Timer). |
 | `Preset refused: Heater is off` (or `in Fan Only`), or `Temperature change refused: ...` | refused | A preset or temperature needs the Heater in High Heat or Low Heat, so it was refused while the Heater was off or in Fan Only. |
-| `Command blocked: Display unreadable` | blocked | Nothing was sent, because the Display can't be read. The **Display readable** sensor shows it. |
+| `Command blocked: Display unreadable` | blocked | Nothing was sent, because the Display can't be read, other than a Blind Off. The **Display readable** sensor shows it. |
 | `Realigned: offset +X, −Y` | not a failure | The camera had slid, and the device moved the Region offset to match. The alerts blueprint doesn't notify. |
 | `Turned off: Heater Timer could not be set` | turned off | The controller couldn't set the Heater Timer, so it switched the Heater off. |
 | `Turned off: turned on at the Heater outside the window` | turned off | Someone turned the Heater on at the Heater itself outside the Earliest On–Latest Off window, so the controller switched it off. |

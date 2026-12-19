@@ -46,9 +46,14 @@ class DisplayStabiliser {
   // Timer are published as unknown then.
   const std::optional<DisplayReading> &reading() const { return reading_; }
 
+  // Whether the backlight is lit, from the latest frame, even while the rest of
+  // the Display can't be read. Empty until a reading has been confirmed.
+  std::optional<bool> lit() const { return lit_; }
+
  private:
   std::optional<bool> readable_;
   std::optional<DisplayReading> reading_;
+  std::optional<bool> lit_;
   std::optional<DisplayReading> previous_reading_;
   uint32_t previous_reading_ms_{0};
   bool matched_{false};
