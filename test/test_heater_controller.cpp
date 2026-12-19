@@ -593,6 +593,159 @@ TEST_CASE("No second Power press while the first one's result is unknown") {
 }
 
 // ---------------------------------------------------------------------------
+// Blind Off
+// ---------------------------------------------------------------------------
+
+// The Heater on, and the Display lit but unreadable, as when the camera has moved
+static Rig unreadable_on_rig(Mode mode = Mode::HIGH_HEAT, int set_temperature = 72) {
+  Rig rig = on_rig(mode, set_temperature);
+  rig.camera = false;
+  rig.settle();
+  return rig;
+}
+
+TEST_CASE("Blind Off: an Off while the Display is unreadable and lit presses Power once and goes dark") {
+  Rig rig = unreadable_on_rig();
+  const uint32_t requested_ms = rig.now;
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  REQUIRE(rig.heater.sent().size() == 1);
+  CHECK(rig.heater.sent()[0].button == Button::POWER);
+  CHECK(rig.heater.sent()[0].ms - requested_ms >= HeaterController::BLIND_OFF_WAIT_MS);
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK_FALSE(rig.shown().preset.has_value());
+  CHECK(rig.problems.empty());
+  // Once the Display is readable again, the entity follows it
+  rig.camera = true;
+  rig.settle();
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("Blind Off: a Display already counting down goes dark during the wait, so nothing is pressed") {
+  Rig rig = unreadable_on_rig();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  REQUIRE(rig.heater.display(rig.now).lit);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("Blind Off: a Display still lit after the press abandons the Off, with no second press") {
+  Rig rig = unreadable_on_rig();
+  rig.heater.drop_next(Button::POWER, 100);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display stayed lit after the press (07:00)"});
+}
+
+TEST_CASE("Blind Off: with the Display not known to be lit, an Off is blocked") {
+  Rig rig = unreadable_on_rig();
+  rig.unclear_frames = 1000;
+  rig.settle();
+  REQUIRE(rig.stabiliser.readable() == false);
+  REQUIRE_FALSE(rig.stabiliser.current_lit().has_value());
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
+}
+
+TEST_CASE("Blind Off: when the last state read was off, an Off is blocked") {
+  Rig rig = off_rig();
+  rig.camera = false;
+  rig.settle();
+  rig.heater.press_at_heater(Button::POWER, rig.now);
+  rig.settle();
+  REQUIRE(rig.stabiliser.readable() == false);
+  REQUIRE(rig.stabiliser.lit() == true);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.heater.on());
+  CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
+}
+
+TEST_CASE("Blind Off: a frame whose backlight can't be told doesn't count as the Display going dark") {
+  Rig rig = unreadable_on_rig();
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(3000);
+  rig.unclear_frames = 2;
+  rig.settle();
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("Blind Off: with no frames arriving, nothing is pressed") {
+  Rig rig = unreadable_on_rig();
+  rig.frames = false;
+  rig.settle();
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
+}
+
+TEST_CASE("Blind Off: frames stopping during the wait abandon the Off with no press") {
+  Rig rig = unreadable_on_rig();
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(3000);
+  rig.frames = false;
+  rig.settle();
+  CHECK(rig.heater.sent().empty());
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display not read (07:00)"});
+}
+
+TEST_CASE("Blind Off: a Mode press still unconfirmed is dropped") {
+  Rig rig = on_rig(Mode::HIGH_HEAT, 72);
+  rig.command(set_preset(Mode::LOW_HEAT));
+  rig.run(100);
+  REQUIRE(rig.heater.presses(Button::MODE) == 1);
+  rig.camera = false;
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("Blind Off: Heat asked for after the press, once readable, is carried out after the Off") {
+  Rig rig = unreadable_on_rig();
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(HeaterController::BLIND_OFF_WAIT_MS + 1000);
+  REQUIRE(rig.heater.presses(Button::POWER) == 1);
+  rig.camera = true;
+  rig.run(2000);
+  rig.command(set_hvac(HvacMode::HEAT));
+  rig.settle();
+  CHECK(rig.heater.presses(Button::POWER) == 2);
+  CHECK(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("Blind Off: a failed Off is reported as one, even with a later command waiting") {
+  Rig rig = unreadable_on_rig();
+  rig.heater.drop_next(Button::POWER, 100);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.run(HeaterController::BLIND_OFF_WAIT_MS + 1000);
+  rig.camera = true;
+  rig.run(2000);
+  rig.command({HvacMode::HEAT, Mode::LOW_HEAT, {}});
+  rig.settle();
+  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK(rig.heater.mode() == Mode::LOW_HEAT);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display stayed lit after the press (07:00)"});
+}
+
+// ---------------------------------------------------------------------------
 // Refusals and blocks
 // ---------------------------------------------------------------------------
 
@@ -606,7 +759,7 @@ TEST_CASE("A command before the Display has been read is blocked") {
 
 TEST_CASE("While the Display is unreadable, a turn-on is blocked") {
   Rig rig = off_rig();
-  rig.camera = false;
+  rig.unclear_frames = 1000;
   rig.settle();
   rig.command(set_hvac(HvacMode::HEAT));
   rig.settle();
@@ -614,15 +767,15 @@ TEST_CASE("While the Display is unreadable, a turn-on is blocked") {
   CHECK(rig.problems == std::vector<std::string>{"Command blocked: Display unreadable (07:00)"});
 }
 
-TEST_CASE("While the Display is unreadable, a turn-off, Mode and Set Temperature are all blocked") {
+TEST_CASE("While the Display is unreadable, Mode, preset and Set Temperature are all still blocked") {
   Rig rig = on_rig(Mode::HIGH_HEAT, 72);
   rig.camera = false;
   rig.settle();
   const auto sent = rig.heater.sent().size();
-  rig.command(set_hvac(HvacMode::OFF));
   rig.command(set_preset(Mode::LOW_HEAT));
   rig.command(set_temperature(70));
   rig.command(set_hvac(HvacMode::FAN_ONLY));
+  rig.command(set_hvac(HvacMode::HEAT));
   rig.settle();
   CHECK(rig.heater.sent().size() == sent);
   CHECK(rig.heater.on());
@@ -982,19 +1135,103 @@ TEST_CASE("Heater Timer digits that come and go don't hold up the Off at Latest 
 // Turn-ons at the Heater
 // ---------------------------------------------------------------------------
 
-TEST_CASE("No Off is sent at Latest Off while the Display is unreadable, and it is sent once readable") {
+TEST_CASE("At Latest Off, a Display unreadable and lit is switched off with a Blind Off") {
   Rig rig = heating_rig();
   rig.camera = false;
   rig.settle();
+  REQUIRE(rig.stabiliser.readable() == false);
+  const size_t sent = rig.heater.sent().size();
   at(rig, 17, 0);
+  rig.run(HeaterController::LAST_HOUR_OFF_AFTER_MS);
+  CHECK(rig.heater.sent().size() == sent);
   rig.settle();
-  CHECK(rig.heater.on());
-  CHECK(rig.heater.presses(Button::POWER) == 1);
+  CHECK_FALSE(rig.heater.on());
+  REQUIRE(rig.heater.sent().size() == sent + 1);
+  CHECK(rig.heater.sent().back().button == Button::POWER);
+  CHECK(rig.shown().hvac_mode == HvacMode::OFF);
   CHECK(rig.problems.empty());
   rig.camera = true;
   rig.settle();
   CHECK_FALSE(rig.heater.on());
   CHECK(rig.problems.empty());
+}
+
+TEST_CASE("At Latest Off, a Blind Off whose Display stays lit is abandoned with no retry") {
+  Rig rig = heating_rig();
+  rig.camera = false;
+  rig.settle();
+  const size_t sent = rig.heater.sent().size();
+  rig.heater.drop_next(Button::POWER, 100);
+  at(rig, 17, 0);
+  rig.settle();
+  rig.settle();
+  REQUIRE(rig.heater.sent().size() == sent + 1);
+  CHECK(rig.heater.sent().back().button == Button::POWER);
+  CHECK(rig.heater.on());
+  CHECK(rig.shown().hvac_mode == HvacMode::HEAT);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display stayed lit after the press (17:00)"});
+}
+
+TEST_CASE("An Off from Home Assistant during a Blind Off at Latest Off doesn't earn a second press") {
+  Rig rig = heating_rig();
+  rig.camera = false;
+  rig.settle();
+  const size_t sent = rig.heater.sent().size();
+  rig.heater.drop_next(Button::POWER, 100);
+  at(rig, 17, 0);
+  // Into the device's own wait
+  rig.run(HeaterController::LAST_HOUR_OFF_AFTER_MS + 3000);
+  rig.command(set_hvac(HvacMode::OFF));
+  rig.settle();
+  rig.settle();
+  CHECK(rig.heater.sent().size() == sent + 1);
+  CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display stayed lit after the press (17:00)"});
+}
+
+TEST_CASE("At Latest Off, a Blind Off that failed is tried again at the next day's Latest Off") {
+  Rig rig = heating_rig();
+  rig.camera = false;
+  rig.settle();
+  rig.heater.drop_next(Button::POWER, 1);
+  at(rig, 17, 0);
+  rig.settle();
+  rig.settle();
+  REQUIRE(rig.heater.on());
+  at(rig, 6, 0);
+  rig.settle();
+  at(rig, 17, 0);
+  rig.settle();
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("A Heater Timer running out around Latest Off isn't toggled back on by a Blind Off") {
+  // Turned on this long after 07:00, its 10 h end just after 17:00
+  for (uint32_t second = 0; second < 60; second++) {
+    CAPTURE(second);
+    Rig rig = off_rig();
+    const uint32_t latest_off_ms = rig.now - second * 1000 + 10 * SimulatedHeater::HOUR_MS;
+    rig.command(set_hvac(HvacMode::HEAT));
+    rig.settle();
+    REQUIRE(rig.heater.timer(rig.now) == 10);
+    rig.camera = false;
+    rig.settle();
+    // Nothing happens during the day, so skip to its last minute
+    rig.now = latest_off_ms - 60000;
+    at(rig, 16, 59);
+    rig.run(60000);
+    at(rig, 17, 0);
+    bool went_off = false;
+    bool came_back_on = false;
+    for (int step = 0; step < 2000; step++) {
+      rig.run(100);
+      came_back_on |= went_off && rig.heater.on();
+      went_off |= !rig.heater.on();
+    }
+    CHECK(went_off);
+    CHECK_FALSE(came_back_on);
+    CHECK(rig.problems.empty());
+  }
 }
 
 TEST_CASE("A turn-on at the Heater outside the window is switched off") {

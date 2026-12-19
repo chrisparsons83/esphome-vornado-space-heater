@@ -26,6 +26,9 @@ class DisplayStabiliser {
  public:
   // How long without 2 matching frames before the Display counts as unreadable
   static constexpr uint32_t UNREADABLE_AFTER_MS = 10000;
+  // How long the backlight counts as known after 2 matching frames of it: shorter,
+  // as a Blind Off presses Power on it
+  static constexpr uint32_t LIT_CURRENT_FOR_MS = 5000;
 
   // Takes the decoder's reading of one frame. Times are milliseconds since boot
   // and may wrap.
@@ -46,9 +49,19 @@ class DisplayStabiliser {
   // Timer are published as unknown then.
   const std::optional<DisplayReading> &reading() const { return reading_; }
 
+  // Whether the backlight is lit, as 2 frames in a row last agreed, even while the
+  // rest of the Display can't be read. Empty until they have.
+  std::optional<bool> lit() const { return lit_; }
+
+  // lit(), but empty once no 2 frames have agreed for LIT_CURRENT_FOR_MS
+  std::optional<bool> current_lit() const { return lit_current_ ? lit_ : std::nullopt; }
+
  private:
   std::optional<bool> readable_;
   std::optional<DisplayReading> reading_;
+  std::optional<bool> lit_;
+  uint32_t lit_ms_{0};
+  bool lit_current_{false};
   std::optional<DisplayReading> previous_reading_;
   uint32_t previous_reading_ms_{0};
   bool matched_{false};
