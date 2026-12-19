@@ -6,19 +6,21 @@ Snapshots through the mount, taken by `tools/tuning/capture.sh`. Each `.pgm` is 
 
 | Fixture | Display Temperature | Set | Mode | Timer |
 | --- | --- | --- | --- | --- |
-| `low_heat_68_bright`, `_dim` | 71 | 68 | Low Heat | |
-| `high_heat_68_bright`, `_dim` | 71 | 68 | High Heat | |
-| `fan_only_bright`, `_dim` | 71 | FA | Fan Only | |
-| `low_heat_72_bright`, `_dim` | 71 | 72 | Low Heat | |
-| `low_heat_69_timer_3_bright`, `_dim` | 71 | 69 | Low Heat | 3 |
-| `low_heat_69_timer_10_bright` | 71 | 69 | Low Heat | 10 |
-| `low_heat_69_timer_10_dim` | 72 | 69 | Low Heat | 10 |
-| `low_heat_69_timer_12_bright` | 70 | 69 | Low Heat | 12 |
-| `low_heat_69_timer_12_dim` | 66 | 69 | Low Heat | 12 |
-| `high_heat_69_timer_12_bright` | 68 | 69 | High Heat | 12 |
-| `high_heat_69_timer_12_dim` | 70 | 69 | High Heat | 12 |
-| `countdown_8`, `_7`, `_6`, `_4`, `_3` | | | | |
+| `low_heat_68_bright`, `_dim` | 66 | 68 | Low Heat | |
+| `high_heat_68_bright` | 67 | 68 | High Heat | |
+| `high_heat_68_dim` | 68 | 68 | High Heat | |
+| `fan_only_bright` | 68 | FA | Fan Only | |
+| `fan_only_dim` | 66 | FA | Fan Only | |
+| `low_heat_72_bright` | 65 | 72 | Low Heat | |
+| `low_heat_72_dim` | 66 | 72 | Low Heat | |
+| `low_heat_68_timer_3_bright`, `_dim` | 67 | 68 | Low Heat | 3 |
+| `low_heat_68_timer_10_bright`, `_dim` | 68 | 68 | Low Heat | 10 |
+| `low_heat_68_timer_12_bright`, `_dim` | 67 | 68 | Low Heat | 12 |
+| `high_heat_68_timer_12_bright` | 67 | 68 | High Heat | 12 |
+| `high_heat_68_timer_12_dim` | 69 | 68 | High Heat | 12 |
+| `high_heat_75_timer_2_bright`, `_dim` | 70 | 75 | High Heat | 2 |
+| `countdown_7`, `_5`, `_4`, `_3`, `_2`, `_1` | | | | |
 | `countdown_fading` | | | | |
 | `off` | | | | |
 
-The `countdown_` frames show only that digit, in the ones place of the Display Temperature, after an Off. `countdown_fading` caught the 1 as the backlight went out: the bottom of the frame was read after the top, so it's darker, and it must read as the Countdown or not at all. `off` is the blank Display.
+The `countdown_` frames show only that digit, in the ones place of the Display Temperature, after an Off. `countdown_fading` caught the 1 as the backlight went out: the bottom of the frame was read after the top, so it's darker, and it must read as the Countdown or not at all. It is kept from an earlier capture, with the camera a few px away, as later ones haven't caught such a frame. `off` is the blank Display.

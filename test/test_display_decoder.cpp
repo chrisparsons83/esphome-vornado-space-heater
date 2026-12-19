@@ -20,26 +20,28 @@ struct Fixture {
 };
 
 static const Fixture LIT_FIXTURES[] = {
-    {"low_heat_68_bright", 71, 68, Mode::LOW_HEAT, {}},
-    {"low_heat_68_dim", 71, 68, Mode::LOW_HEAT, {}},
-    {"high_heat_68_bright", 71, 68, Mode::HIGH_HEAT, {}},
-    {"high_heat_68_dim", 71, 68, Mode::HIGH_HEAT, {}},
-    {"fan_only_bright", 71, {}, Mode::FAN_ONLY, {}},
-    {"fan_only_dim", 71, {}, Mode::FAN_ONLY, {}},
-    {"low_heat_72_bright", 71, 72, Mode::LOW_HEAT, {}},
-    {"low_heat_72_dim", 71, 72, Mode::LOW_HEAT, {}},
-    {"low_heat_69_timer_3_bright", 71, 69, Mode::LOW_HEAT, 3},
-    {"low_heat_69_timer_3_dim", 71, 69, Mode::LOW_HEAT, 3},
-    {"low_heat_69_timer_10_bright", 71, 69, Mode::LOW_HEAT, 10},
-    {"low_heat_69_timer_10_dim", 72, 69, Mode::LOW_HEAT, 10},
-    {"low_heat_69_timer_12_bright", 70, 69, Mode::LOW_HEAT, 12},
-    {"low_heat_69_timer_12_dim", 66, 69, Mode::LOW_HEAT, 12},
-    {"high_heat_69_timer_12_bright", 68, 69, Mode::HIGH_HEAT, 12},
-    {"high_heat_69_timer_12_dim", 70, 69, Mode::HIGH_HEAT, 12},
+    {"low_heat_68_bright", 66, 68, Mode::LOW_HEAT, {}},
+    {"low_heat_68_dim", 66, 68, Mode::LOW_HEAT, {}},
+    {"high_heat_68_bright", 67, 68, Mode::HIGH_HEAT, {}},
+    {"high_heat_68_dim", 68, 68, Mode::HIGH_HEAT, {}},
+    {"fan_only_bright", 68, {}, Mode::FAN_ONLY, {}},
+    {"fan_only_dim", 66, {}, Mode::FAN_ONLY, {}},
+    {"low_heat_72_bright", 65, 72, Mode::LOW_HEAT, {}},
+    {"low_heat_72_dim", 66, 72, Mode::LOW_HEAT, {}},
+    {"low_heat_68_timer_3_bright", 67, 68, Mode::LOW_HEAT, 3},
+    {"low_heat_68_timer_3_dim", 67, 68, Mode::LOW_HEAT, 3},
+    {"low_heat_68_timer_10_bright", 68, 68, Mode::LOW_HEAT, 10},
+    {"low_heat_68_timer_10_dim", 68, 68, Mode::LOW_HEAT, 10},
+    {"low_heat_68_timer_12_bright", 67, 68, Mode::LOW_HEAT, 12},
+    {"low_heat_68_timer_12_dim", 67, 68, Mode::LOW_HEAT, 12},
+    {"high_heat_68_timer_12_bright", 67, 68, Mode::HIGH_HEAT, 12},
+    {"high_heat_68_timer_12_dim", 69, 68, Mode::HIGH_HEAT, 12},
+    {"high_heat_75_timer_2_bright", 70, 75, Mode::HIGH_HEAT, 2},
+    {"high_heat_75_timer_2_dim", 70, 75, Mode::HIGH_HEAT, 2},
 };
 
-static const char *const COUNTDOWN_FIXTURES[] = {"countdown_8", "countdown_7", "countdown_6", "countdown_4",
-                                                 "countdown_3"};
+static const char *const COUNTDOWN_FIXTURES[] = {"countdown_7", "countdown_5", "countdown_4", "countdown_3",
+                                                 "countdown_2", "countdown_1"};
 
 TEST_CASE("Every lit mount snapshot reads as the Display shows, bright or dimmed") {
   for (const Fixture &fixture : LIT_FIXTURES) {
@@ -88,7 +90,7 @@ TEST_CASE("A frame caught as the backlight goes out reads as the Countdown or no
 }
 
 TEST_CASE("Countdown frames agree with each other, so the stabiliser can confirm them") {
-  CHECK(decode(Image::load("countdown_8")) == decode(Image::load("countdown_3")));
+  CHECK(decode(Image::load("countdown_7")) == decode(Image::load("countdown_3")));
 }
 
 // The segment indices, in DigitRegions order
@@ -115,7 +117,7 @@ TEST_CASE("Glare that would turn one digit into another is not believed") {
 }
 
 TEST_CASE("A segment pattern that is no digit") {
-  Image image = Image::load("low_heat_68_dim");
+  Image image = Image::load("high_heat_75_timer_2_dim");
   image.fill(MOUNT_REGION_MAP.display_temperature[0][B], background(image));  // 7 loses b: a and c are no digit
   const DisplayReading reading = decode(image);
   CHECK_FALSE(reading.readable);
@@ -169,7 +171,7 @@ TEST_CASE("A lit Display with nothing on it is unreadable") {
 }
 
 TEST_CASE("The Heater Timer showing 0") {
-  Image image = Image::load("low_heat_69_timer_12_dim");
+  Image image = Image::load("low_heat_68_timer_12_dim");
   const RegionMap &map = MOUNT_REGION_MAP;
   image.fill(map.heater_timer_tens[0], background(image));
   image.fill(map.heater_timer_tens[1], background(image));
@@ -204,7 +206,7 @@ TEST_CASE("Each edge check catches a slide of 3 px its own way, bright or dimmed
 }
 
 TEST_CASE("A camera moved by up to 2 px still reads every segment right") {
-  const Image image = Image::load("high_heat_69_timer_12_dim");
+  const Image image = Image::load("high_heat_68_timer_12_dim");
   const DisplayReading at_rest = decode(image);
   for (int dy = -2; dy <= 2; dy++)
     for (int dx = -2; dx <= 2; dx++) {
@@ -216,8 +218,8 @@ TEST_CASE("A camera moved by up to 2 px still reads every segment right") {
 
 // One of each kind of frame: the knock sweeps are slow
 static const char *const KNOCK_FIXTURES[] = {"low_heat_68_dim", "low_heat_68_bright", "fan_only_dim",
-                                             "low_heat_69_timer_12_bright", "low_heat_69_timer_10_dim",
-                                             "high_heat_68_dim", "countdown_8", "countdown_3"};
+                                             "low_heat_68_timer_12_bright", "low_heat_68_timer_10_dim",
+                                             "high_heat_68_dim", "countdown_7", "countdown_3"};
 
 // Every shift within 6 px of rest, then every third out to 40
 static std::vector<int> knock_steps() {
@@ -310,7 +312,7 @@ TEST_CASE("Nothing is remembered between frames") {
 }
 
 TEST_CASE("A camera slid by (dx, dy) reads as at rest once the Region offset is (dx, dy)") {
-  const Image image = Image::load("high_heat_69_timer_12_dim");
+  const Image image = Image::load("high_heat_68_timer_12_dim");
   const DisplayReading at_rest = decode(image);
   for (int dy : {-20, -7, -3, 0, 4, 11, 20})
     for (int dx : {-20, -5, -3, 0, 2, 9, 20}) {
