@@ -96,7 +96,7 @@ If WiFi fails, the device opens a fallback hotspot called `heater-cam-fallback`,
 
 Turn the Heater on and off with the **Heater** climate entity in Home Assistant: Off, Heat (with the High Heat or Low Heat preset) and Fan only. Switching the Heater off ends the Morning Check for the day.
 
-While the Display is unreadable, Off still works if the Display is lit: this is a Blind Off. The device waits out a possible Countdown, presses Power once and counts the Off as done once the Display goes dark. It never retries, and it records an abandoned Off in Last Problem if the Display stays lit. Every other command is blocked until the Display can be read.
+While the Display is unreadable, Off still works if the Display is lit: this is a Blind Off. The device waits out a possible Countdown, presses Power once and counts the Off as done once the Display goes dark. At Latest Off the device first waits 90 s, so that a Heater Timer about to run out can do so. It never retries, and it records an abandoned Off in Last Problem if the Display stays lit. Every other command is blocked until the Display can be read.
 
 As an emergency fallback, the device's web server has a raw Power press, `POST /button/Power/press`, which toggles the Heater regardless of its state. Check the snapshot port (`http://<device>:8081/`) first, because pressing it while the Heater is off turns it on. The five raw IR buttons (Power, Mode, +, − and Timer) stay on the web server, but are disabled by default in Home Assistant; use the climate entity there.
 

@@ -226,14 +226,10 @@ void HeaterController::enforce_window_(uint32_t now_ms) {
   // A Display that's only counting down is a Heater already off: pressing Power
   // during it would turn it back on
   const bool lit = this->reading_->lit && !this->reading_->counting_down;
-  if (!lit) {
-    this->run_accounted_for_ = false;
-    this->on_at_restart_ = false;
-  }
+  if (!lit)
+    this->forget_run_();
   if (!lit || !this->minute_of_day_ || this->in_window_()) {
-    this->outside_since_ms_.reset();
-    this->timer_gone_outside_ = false;
-    this->window_off_failed_ = false;
+    this->forget_time_outside_();
     if (lit && this->in_window_()) {
       this->run_accounted_for_ = true;
       // The window has moved since the Off was decided on
@@ -249,12 +245,27 @@ void HeaterController::enforce_window_(uint32_t now_ms) {
       this->reading_->heater_timer == 1 ? LAST_HOUR_OFF_AFTER_MS : WINDOW_OFF_AFTER_MS;
   if (this->turning_off_() || this->window_off_failed_ || now_ms - *this->outside_since_ms_ < off_after_ms)
     return;
+  this->switch_off_outside_window_();
+}
+
+void HeaterController::switch_off_outside_window_() {
   // A run that was in the window has only reached Latest Off
   const char *problem = this->run_accounted_for_ ? nullptr
                         : this->on_at_restart_   ? "Turned off: found on outside the window after a restart"
                                                  : "Turned off: turned on at the Heater outside the window";
   this->switch_off_(OwnOff::OUTSIDE_WINDOW, problem);
   this->run_accounted_for_ = true;
+}
+
+void HeaterController::forget_time_outside_() {
+  this->outside_since_ms_.reset();
+  this->timer_gone_outside_ = false;
+  this->window_off_failed_ = false;
+}
+
+void HeaterController::forget_run_() {
+  this->run_accounted_for_ = false;
+  this->on_at_restart_ = false;
 }
 
 // Whether the step in progress can account for what the Display now shows
@@ -308,8 +319,10 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
     return this->tick_blind_off_(now_ms);
   if (this->display_unreadable_) {
     // No reading says the window has opened, so the clock has to
-    if (this->in_window_())
+    if (this->in_window_()) {
+      this->forget_time_outside_();
       this->blind_off_failed_ = false;
+    }
     if (!this->blind_off_)
       this->start_own_blind_off_(now_ms);
     if (this->blind_off_)
@@ -320,8 +333,7 @@ std::optional<Button> HeaterController::tick(uint32_t now_ms) {
       this->abandon_if_not_read_(this->step_->last_press_ms, this->step_->confirm_ms(), now_ms);
     return {};
   }
-  if (this->blind_off_)
-    this->blind_off_.reset();
+  this->blind_off_.reset();
   if (!this->step_)
     return this->next_step_(now_ms);
 
@@ -408,25 +420,25 @@ void HeaterController::start_own_blind_off_(uint32_t now_ms) {
     return;
   if (this->window_off_failed_ || this->blind_off_failed_)
     return;
-  const char *problem = this->run_accounted_for_ ? nullptr
-                        : this->on_at_restart_   ? "Turned off: found on outside the window after a restart"
-                                                 : "Turned off: turned on at the Heater outside the window";
-  this->switch_off_(OwnOff::OUTSIDE_WINDOW, problem);
+  if (!this->outside_since_ms_)
+    this->outside_since_ms_ = now_ms;
+  // The last reading can be hours old, so a Heater Timer about to run out is
+  // always allowed for: pressing Power in its Countdown would turn the Heater on
+  if (now_ms - *this->outside_since_ms_ < LAST_HOUR_OFF_AFTER_MS)
+    return;
+  this->switch_off_outside_window_();
   this->begin_blind_off_(now_ms);
 }
 
 void HeaterController::complete_blind_off_() {
-  const bool was_off = this->turning_off_();
+  const bool was_turning_off = this->turning_off_();
   // A command taken since the press is carried out next
-  if (was_off)
+  if (was_turning_off)
     this->finish_();
   this->blind_off_.reset();
-  this->blind_off_done_ = was_off;
-  this->outside_since_ms_.reset();
-  this->timer_gone_outside_ = false;
-  this->run_accounted_for_ = false;
-  this->on_at_restart_ = false;
-  this->window_off_failed_ = false;
+  this->blind_off_done_ = was_turning_off;
+  this->forget_time_outside_();
+  this->forget_run_();
 }
 
 // Named for the Off, whatever has been asked for since

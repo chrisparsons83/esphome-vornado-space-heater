@@ -1142,6 +1142,8 @@ TEST_CASE("At Latest Off, a Display unreadable and lit is switched off with a Bl
   REQUIRE(rig.stabiliser.readable() == false);
   const size_t sent = rig.heater.sent().size();
   at(rig, 17, 0);
+  rig.run(HeaterController::LAST_HOUR_OFF_AFTER_MS);
+  CHECK(rig.heater.sent().size() == sent);
   rig.settle();
   CHECK_FALSE(rig.heater.on());
   REQUIRE(rig.heater.sent().size() == sent + 1);
@@ -1162,6 +1164,7 @@ TEST_CASE("At Latest Off, a Blind Off whose Display stays lit is abandoned with 
   rig.heater.drop_next(Button::POWER, 100);
   at(rig, 17, 0);
   rig.settle();
+  rig.settle();
   REQUIRE(rig.heater.sent().size() == sent + 1);
   CHECK(rig.heater.sent().back().button == Button::POWER);
   CHECK(rig.heater.on());
@@ -1176,12 +1179,59 @@ TEST_CASE("An Off from Home Assistant during a Blind Off at Latest Off doesn't e
   const size_t sent = rig.heater.sent().size();
   rig.heater.drop_next(Button::POWER, 100);
   at(rig, 17, 0);
-  rig.run(2000);
+  // Into the device's own wait
+  rig.run(HeaterController::LAST_HOUR_OFF_AFTER_MS + 3000);
   rig.command(set_hvac(HvacMode::OFF));
   rig.settle();
   rig.settle();
   CHECK(rig.heater.sent().size() == sent + 1);
   CHECK(rig.problems == std::vector<std::string>{"Turn-off abandoned: Display stayed lit after the press (17:00)"});
+}
+
+TEST_CASE("At Latest Off, a Blind Off that failed is tried again at the next day's Latest Off") {
+  Rig rig = heating_rig();
+  rig.camera = false;
+  rig.settle();
+  rig.heater.drop_next(Button::POWER, 1);
+  at(rig, 17, 0);
+  rig.settle();
+  rig.settle();
+  REQUIRE(rig.heater.on());
+  at(rig, 6, 0);
+  rig.settle();
+  at(rig, 17, 0);
+  rig.settle();
+  rig.settle();
+  CHECK_FALSE(rig.heater.on());
+}
+
+TEST_CASE("A Heater Timer running out around Latest Off isn't toggled back on by a Blind Off") {
+  // Turned on this long after 07:00, its 10 h end just after 17:00
+  for (uint32_t second = 0; second < 60; second++) {
+    CAPTURE(second);
+    Rig rig = off_rig();
+    const uint32_t latest_off_ms = rig.now - second * 1000 + 10 * SimulatedHeater::HOUR_MS;
+    rig.command(set_hvac(HvacMode::HEAT));
+    rig.settle();
+    REQUIRE(rig.heater.timer(rig.now) == 10);
+    rig.camera = false;
+    rig.settle();
+    // Nothing happens during the day, so skip to its last minute
+    rig.now = latest_off_ms - 60000;
+    at(rig, 16, 59);
+    rig.run(60000);
+    at(rig, 17, 0);
+    bool went_off = false;
+    bool came_back_on = false;
+    for (int step = 0; step < 2000; step++) {
+      rig.run(100);
+      came_back_on |= went_off && rig.heater.on();
+      went_off |= !rig.heater.on();
+    }
+    CHECK(went_off);
+    CHECK_FALSE(came_back_on);
+    CHECK(rig.problems.empty());
+  }
 }
 
 TEST_CASE("A turn-on at the Heater outside the window is switched off") {

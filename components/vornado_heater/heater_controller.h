@@ -200,6 +200,13 @@ class HeaterController {
   void refuse_turn_on_();
   void owe_timer_at_heater_(const DisplayReading &reading, uint32_t now_ms);
   void enforce_window_(uint32_t now_ms);
+  // The Heater is running outside the window: reports who started it, if that's
+  // not yet been said, and sends the device's own Off
+  void switch_off_outside_window_();
+  // What enforce_window_() and a Blind Off keep about the time outside the window
+  void forget_time_outside_();
+  // And about this run of the Heater
+  void forget_run_();
   bool explains_(const DisplayReading &reading);
   std::optional<Button> press_(uint32_t now_ms);
   std::optional<Button> next_step_(uint32_t now_ms);
@@ -230,7 +237,7 @@ class HeaterController {
   std::optional<int> restore_temperature_;
   // Set while the target is the device's own Off
   std::optional<OwnOff> own_off_;
-  // Given up for want of a reading: nothing is pressed until there is one
+  // Given up for want of a reading: no Heater Timer is set until there is one
   bool unread_{false};
   // The Display can't be read now, as the stabiliser last said
   bool display_unreadable_{false};
