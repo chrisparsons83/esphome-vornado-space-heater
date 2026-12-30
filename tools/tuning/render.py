@@ -39,7 +39,7 @@ lines = [
     *[f"      - {yaml_region(r)}  # {why}" for r, why in
       zip(region_map["alignment"], ("left of the left edge", "above the top edge", "below the bottom edge"))],
     "    # Backlight just inside the left edge: lit at or above the threshold, for a",
-    "    # camera moved the other way (the right edge is out of view)",
+    "    # camera moved the other way (the right edge has no region of its own)",
     f"    left_edge: {yaml_region(region_map['left_edge'])}",
     "    # Digit segments and Mode labels: dark below the threshold",
 ]
