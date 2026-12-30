@@ -347,7 +347,7 @@ remote_transmitter:
   non_blocking: true
 
 # -----------------------------------------------------------------------------
-# DHT22 on the Heater body
+# DHT22: Shed Sensor Temperature and Shed Humidity
 # -----------------------------------------------------------------------------
 sensor:
   - platform: dht
