@@ -47,7 +47,8 @@ struct RegionMap {
   // towards it, far enough for a segment to slide off its region.
   std::array<Region, 3> alignment;
   // A strip of backlight just inside the LCD's left edge, lit at or above its
-  // threshold, for a camera moved the other way (the right edge is out of view)
+  // threshold, for a camera moved the other way (the right edge has no region of
+  // its own)
   Region left_edge;
   // A region this bright is washed out by glare and can't be trusted
   uint8_t glare;

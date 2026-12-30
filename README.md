@@ -11,7 +11,7 @@ The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers
 - **Design decisions:** the [wayfinder map](https://github.com/chrisparsons83/esphome-vornado-space-heater/issues/6) and its closed tickets.
 - **Vocabulary:** [`GLOSSARY.md`](GLOSSARY.md).
 - **Architecture decisions:** [`docs/adr/`](docs/adr/), including how the Display is read ([ADR 0001](docs/adr/0001-on-device-region-sampling.md)).
-- **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg). The camera, glare roof, roof box, IR bracket and DHT22 clip are all described there.
+- **Mount sketch:** [`docs/mount-sketch.svg`](docs/mount-sketch.svg). The wooden frame, the box on it and the camera's distance from the glass are described there.
 - **Firmware:** [`heater-cam.yaml`](heater-cam.yaml), the single ESPHome config.
 - **Custom component:** [`components/vornado_heater/`](components/vornado_heater/): the Display decoder, realigner, stabiliser and Heater controller, with their host tests (and a simulated heater) in [`test/`](test/), and the ESPHome code that connects them to the camera, IR and entities.
 - **Tuning tools:** [`tools/tuning/`](tools/tuning/), the scripts that capture snapshots over IR and fit the region map to them (see [Re-tuning the region map](#re-tuning-the-region-map)).
@@ -23,9 +23,9 @@ The firmware is built and runs on the ESP32-S3 CAM: it reads the Display, offers
 
 - ESP32-S3 CAM (Freenove-style, N8R8: 8 MB quad flash, 8 MB octal PSRAM) with an OV3660 camera
 - EK8477 IR transmitter module, which sends the Heater's remote codes. It worked on the bench from about 40 cm away (issue #19), so the fallback, a VSLY5940 IR LED driven through an NPN transistor, was not needed and is not wired
-- DHT22 sensor, clipped to the Heater body (the Shed Sensor Temperature and Shed Humidity)
+- DHT22 sensor (the Shed Sensor Temperature and Shed Humidity)
 - A 5 V USB-C supply
-- The mount and roof box: see the [mount sketch](docs/mount-sketch.svg)
+- The mount: a free-standing wooden frame that straddles the Heater, with a black box on top (see the [mount sketch](docs/mount-sketch.svg))
 
 Pins, from [`heater-cam.yaml`](heater-cam.yaml):
 
@@ -102,7 +102,7 @@ As an emergency fallback, the device's web server has a raw Power press, `POST /
 
 ## Re-tuning the region map
 
-The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset, within about 20 px, that fits, and records it in Last Problem. That also undoes a **Region offset X** or **Y** you set yourself, if it leaves the edges out while the Display is lit. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable: every command is blocked except an Off while the Display is lit (a Blind Off). [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled.
+The region map in [`heater-cam.yaml`](heater-cam.yaml) says where each digit segment, Mode label and edge check sits in the camera frame. A slide of the whole camera is realigned on the device: when the Display is lit and its edges are out, the device finds the Region offset, within about 20 px, that fits, and records it in Last Problem. That also undoes a **Region offset X** or **Y** you set yourself, if it leaves the edges out while the Display is lit. Re-tune the map when the camera tilts or turns, moves closer or further, or is refocused, because the realignment only moves the map as a whole. Until then, a camera moved beyond what the realignment can find makes the Display unreadable: every command is blocked except an Off while the Display is lit (a Blind Off). [ADR 0001](docs/adr/0001-on-device-region-sampling.md) explains why the regions are fixed values, and how a slide is handled. The mount stands on the floor and isn't attached to the Heater, so moving either one moves the Display in the frame.
 
 Each region is `[x, y, width, height, threshold]`, in pixels of the 320 × 240 frame. Backlight patches are judged by brightness. Everything else is judged against the *backlight level*, the mean of the backlight patches, and its threshold is a percentage of it, because the Heater dims its backlight to about half 20 s after the last press. The scripts in [`tools/tuning/`](tools/tuning/) do the measuring; the map itself lives in `tools/tuning/region_map.json`.
 

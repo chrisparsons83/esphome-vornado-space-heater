@@ -20,28 +20,28 @@ struct Fixture {
 };
 
 static const Fixture LIT_FIXTURES[] = {
-    {"low_heat_68_bright", 66, 68, Mode::LOW_HEAT, {}},
-    {"low_heat_68_dim", 66, 68, Mode::LOW_HEAT, {}},
-    {"high_heat_68_bright", 67, 68, Mode::HIGH_HEAT, {}},
-    {"high_heat_68_dim", 68, 68, Mode::HIGH_HEAT, {}},
-    {"fan_only_bright", 68, {}, Mode::FAN_ONLY, {}},
+    {"low_heat_68_bright", 63, 68, Mode::LOW_HEAT, {}},
+    {"low_heat_68_dim", 65, 68, Mode::LOW_HEAT, {}},
+    {"high_heat_68_bright", 65, 68, Mode::HIGH_HEAT, {}},
+    {"high_heat_68_dim", 65, 68, Mode::HIGH_HEAT, {}},
+    {"fan_only_bright", 65, {}, Mode::FAN_ONLY, {}},
     {"fan_only_dim", 66, {}, Mode::FAN_ONLY, {}},
     {"low_heat_72_bright", 65, 72, Mode::LOW_HEAT, {}},
     {"low_heat_72_dim", 66, 72, Mode::LOW_HEAT, {}},
-    {"low_heat_68_timer_3_bright", 67, 68, Mode::LOW_HEAT, 3},
-    {"low_heat_68_timer_3_dim", 67, 68, Mode::LOW_HEAT, 3},
+    {"low_heat_68_timer_3_bright", 66, 68, Mode::LOW_HEAT, 3},
+    {"low_heat_68_timer_3_dim", 66, 68, Mode::LOW_HEAT, 3},
     {"low_heat_68_timer_10_bright", 68, 68, Mode::LOW_HEAT, 10},
     {"low_heat_68_timer_10_dim", 68, 68, Mode::LOW_HEAT, 10},
     {"low_heat_68_timer_12_bright", 67, 68, Mode::LOW_HEAT, 12},
     {"low_heat_68_timer_12_dim", 67, 68, Mode::LOW_HEAT, 12},
     {"high_heat_68_timer_12_bright", 67, 68, Mode::HIGH_HEAT, 12},
-    {"high_heat_68_timer_12_dim", 69, 68, Mode::HIGH_HEAT, 12},
-    {"high_heat_75_timer_2_bright", 70, 75, Mode::HIGH_HEAT, 2},
-    {"high_heat_75_timer_2_dim", 70, 75, Mode::HIGH_HEAT, 2},
+    {"high_heat_68_timer_12_dim", 68, 68, Mode::HIGH_HEAT, 12},
+    {"high_heat_75_timer_2_bright", 66, 75, Mode::HIGH_HEAT, 2},
+    {"high_heat_75_timer_2_dim", 67, 75, Mode::HIGH_HEAT, 2},
 };
 
-static const char *const COUNTDOWN_FIXTURES[] = {"countdown_7", "countdown_5", "countdown_4", "countdown_3",
-                                                 "countdown_2", "countdown_1"};
+static const char *const COUNTDOWN_FIXTURES[] = {"countdown_8", "countdown_7", "countdown_6", "countdown_5",
+                                                 "countdown_4", "countdown_3", "countdown_2", "countdown_1"};
 
 TEST_CASE("Every lit mount snapshot reads as the Display shows, bright or dimmed") {
   for (const Fixture &fixture : LIT_FIXTURES) {
@@ -118,7 +118,7 @@ TEST_CASE("Glare that would turn one digit into another is not believed") {
 
 TEST_CASE("A segment pattern that is no digit") {
   Image image = Image::load("high_heat_75_timer_2_dim");
-  image.fill(MOUNT_REGION_MAP.display_temperature[0][B], background(image));  // 7 loses b: a and c are no digit
+  image.fill(MOUNT_REGION_MAP.display_temperature[1][B], background(image));  // 7 loses b: a and c are no digit
   const DisplayReading reading = decode(image);
   CHECK_FALSE(reading.readable);
   CHECK_FALSE(reading.display_temperature.has_value());
@@ -282,8 +282,8 @@ TEST_CASE("A lit Display exposed brighter or darker reads the same, or not at al
 
 TEST_CASE("Thresholds follow the backlight: a dimmed Display reads as well as a bright one") {
   // Taken a few seconds apart, before and after the Heater dimmed
-  const DisplayReading bright = decode(Image::load("low_heat_68_bright"));
-  const DisplayReading dimmed = decode(Image::load("low_heat_68_dim"));
+  const DisplayReading bright = decode(Image::load("high_heat_68_bright"));
+  const DisplayReading dimmed = decode(Image::load("high_heat_68_dim"));
   CHECK(bright.readable);
   CHECK(bright == dimmed);
 }
