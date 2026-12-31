@@ -138,7 +138,7 @@ TEST_CASE("Simulated heater: a Heater Timer left at 0 isn't set") {
   CHECK_FALSE(heater.timer(5000).has_value());
 }
 
-TEST_CASE("Simulated heater: from blank, each Timer press adds an hour, wrapping at 12") {
+TEST_CASE("Simulated heater: with no Heater Timer, each Timer press adds an hour, wrapping at 12") {
   SimulatedHeater heater = turned_on();
   heater.press(Button::TIMER, 1000);
   CHECK(heater.display(1000).heater_timer == 0);

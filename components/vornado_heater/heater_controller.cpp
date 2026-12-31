@@ -490,10 +490,12 @@ std::optional<Button> HeaterController::start_timer_step_(uint32_t now_ms) {
     return {};
   }
   this->restore_temperature_ = shown.set_temperature;
-  // A running Heater Timer is cancelled by two Timer presses, then set from
-  // blank on the next step.
+  // A running Heater Timer is cancelled first, by two Timer presses. The next
+  // step then sets it.
   const bool cancels = running > 0;
-  return this->start_(Button::TIMER, cancels ? 2 : 1 + hours, now_ms, cancels);
+  const auto button = this->start_(Button::TIMER, cancels ? 2 : 1 + hours, now_ms);
+  this->step_->cancels = cancels;
+  return button;
 }
 
 std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
@@ -512,7 +514,7 @@ std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
     // Given up if the presses do nothing
     if (shown.set_temperature == step.before.set_temperature)
       this->restore_temperature_.reset();
-  } else if (step.hours() == 0) {
+  } else if (step.cancels) {
     if (shown.heater_timer.value_or(0) > 0)
       due.failures++;
   } else if (shown.heater_timer == step.hours()) {
@@ -586,9 +588,8 @@ std::optional<Button> HeaterController::start_temperature_step_(int set_temperat
   return this->start_(difference > 0 ? Button::UP : Button::DOWN, std::min(std::abs(difference), MAX_BURST), now_ms);
 }
 
-std::optional<Button> HeaterController::start_(Button button, int presses, uint32_t now_ms, bool cancels) {
+std::optional<Button> HeaterController::start_(Button button, int presses, uint32_t now_ms) {
   this->step_ = Step{button, *this->reading_, presses};
-  this->step_->cancels = cancels;
   if (button == Button::POWER)
     this->power_press_ = PowerPress{!this->reading_->lit, now_ms, this->step_->confirm_ms()};
   return this->press_(now_ms);

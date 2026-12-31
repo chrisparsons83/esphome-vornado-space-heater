@@ -25,6 +25,8 @@ class SimulatedHeater {
   // How long each half of its flashing lasts
   static constexpr uint32_t FLASH_MS = 500;
   static constexpr uint32_t HOUR_MS = 3600000;
+  // What a Heater Timer being set can show: 0 to 12 hours, wrapping at both ends
+  static constexpr int TIMER_POSITIONS = 13;
 
   struct Press {
     Button button;
@@ -61,7 +63,7 @@ class SimulatedHeater {
           setting_.reset();
           running_.reset();
         } else {
-          setting_->hours = (setting_->hours + 1) % 13;
+          setting_->hours = (setting_->hours + 1) % TIMER_POSITIONS;
           setting_->ms = now_ms;
         }
       } else if (running_) {
@@ -71,7 +73,7 @@ class SimulatedHeater {
       }
     } else if (setting_) {
       const int step = button == Button::UP ? 1 : -1;
-      setting_->hours = (setting_->hours + step + 13) % 13;
+      setting_->hours = (setting_->hours + step + TIMER_POSITIONS) % TIMER_POSITIONS;
       setting_->ms = now_ms;
       setting_->adjusted = true;
     } else if (mode_ != Mode::FAN_ONLY) {
@@ -87,8 +89,9 @@ class SimulatedHeater {
       if (locked.hours == 0) {
         running_.reset();
       } else if (!(locked.opened_on_running && !locked.adjusted && running_)) {
-        // Assumed: opening a running Heater Timer and leaving it alone carries
-        // on its countdown unchanged. Changing its hours starts a new one.
+        // Assumed, not measured: opening a running Heater Timer and leaving it
+        // alone carries on its countdown unchanged, and any + or − starts a new
+        // one, even if they end on the hours it had
         running_ = Timer{locked.hours, locked.ms + TIMER_LOCK_MS};
       }
     }
