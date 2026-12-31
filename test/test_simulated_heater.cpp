@@ -138,12 +138,78 @@ TEST_CASE("Simulated heater: a Heater Timer left at 0 isn't set") {
   CHECK_FALSE(heater.timer(5000).has_value());
 }
 
-TEST_CASE("Simulated heater: a Timer press while the Heater Timer runs cancels it") {
+TEST_CASE("Simulated heater: from blank, each Timer press adds an hour, wrapping at 12") {
+  SimulatedHeater heater = turned_on();
+  heater.press(Button::TIMER, 1000);
+  CHECK(heater.display(1000).heater_timer == 0);
+  heater.press(Button::TIMER, 2000);
+  CHECK(heater.display(2000).heater_timer == 1);
+  heater.press(Button::TIMER, 3000);
+  CHECK(heater.display(3000).heater_timer == 2);
+  heater.press(Button::TIMER, 4000);
+  CHECK(heater.display(4000).heater_timer == 3);
+  for (int i = 0; i < 9; i++)
+    heater.press(Button::TIMER, 4000);
+  CHECK(heater.display(4000).heater_timer == 12);
+  heater.press(Button::TIMER, 4000);
+  CHECK(heater.display(4000).heater_timer == 0);
+  // At 0 it locks in as no Heater Timer
+  CHECK_FALSE(heater.timer(9000).has_value());
+}
+
+TEST_CASE("Simulated heater: + and − on a Heater Timer being set wrap at 0 and 12") {
+  SimulatedHeater heater = turned_on();
+  heater.press(Button::TIMER, 1000);
+  heater.press(Button::DOWN, 1000);
+  CHECK(heater.display(1000).heater_timer == 12);
+  heater.press(Button::UP, 1000);
+  CHECK(heater.display(1000).heater_timer == 0);
+  heater.press(Button::DOWN, 1000);
+  heater.press(Button::TIMER, 1000);
+  CHECK(heater.display(1000).heater_timer == 0);
+  CHECK(heater.display(1000).set_temperature == 68);
+}
+
+TEST_CASE("Simulated heater: Timer while one runs opens it for changing, and left alone it stays") {
   SimulatedHeater heater = turned_on();
   set_timer(heater, 3, 0);
   heater.press(Button::TIMER, 10000);
-  CHECK_FALSE(heater.timer(10000).has_value());
-  CHECK_FALSE(heater.display(10000).heater_timer.has_value());
+  // It opens with the current hours flashing
+  CHECK(heater.display(10000).heater_timer == 3);
+  CHECK_FALSE(heater.display(10500).heater_timer.has_value());
+  // Left alone it locks in again as it was
+  CHECK(heater.timer(15000) == 3);
+  CHECK(heater.display(15000).heater_timer == 3);
+  // The countdown carries on unchanged (assumed)
+  const uint32_t hour = SimulatedHeater::HOUR_MS;
+  heater.advance(5000 + 3 * hour - 1);
+  CHECK(heater.on());
+  heater.advance(5000 + 3 * hour);
+  CHECK_FALSE(heater.on());
+}
+
+TEST_CASE("Simulated heater: + and − adjust a running Heater Timer opened for changing") {
+  SimulatedHeater heater = turned_on();
+  set_timer(heater, 3, 0);
+  heater.press(Button::TIMER, 10000);
+  heater.press(Button::UP, 10000);
+  heater.press(Button::UP, 10000);
+  heater.press(Button::DOWN, 10000);
+  CHECK(heater.display(10000).heater_timer == 4);
+  CHECK(heater.display(10000).set_temperature == 68);
+  CHECK(heater.timer(15000) == 4);
+}
+
+TEST_CASE("Simulated heater: a second Timer press cancels a running Heater Timer opened for changing") {
+  SimulatedHeater heater = turned_on();
+  set_timer(heater, 3, 0);
+  heater.press(Button::TIMER, 10000);
+  heater.press(Button::UP, 10000);
+  heater.press(Button::TIMER, 10300);
+  CHECK_FALSE(heater.display(10300).heater_timer.has_value());
+  CHECK_FALSE(heater.display(20000).heater_timer.has_value());
+  CHECK_FALSE(heater.timer(20000).has_value());
+  CHECK(heater.display(20000).set_temperature == 68);
 }
 
 TEST_CASE("Simulated heater: it turns itself off when the Heater Timer runs out") {

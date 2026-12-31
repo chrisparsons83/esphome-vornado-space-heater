@@ -20,7 +20,7 @@ _Avoid_: Room Temperature (for this reading specifically)
 
 **Set Temperature**: The target temperature the Heater is holding, shown on the Display's lower line and changed with the + / − buttons, from 60 to 90 °F. It has none in Fan Only Mode.
 
-**Heater Timer**: The Heater's own auto-off countdown, 1 to 12 hours, shown on the Display. It can only turn the Heater off, never on. Always set on a remote turn-on, so the Heater shuts itself off even if Home Assistant or WiFi fails.
+**Heater Timer**: The Heater's own auto-off countdown, 1 to 12 hours, shown on the Display. It can only turn the Heater off, never on. Always set on a remote turn-on, so the Heater shuts itself off even if Home Assistant or WiFi fails. The Timer button starts setting it from 0, and each further press adds an hour. While it runs, one press opens it for changing, with the hours flashing, and a second press then cancels it.
 
 **Latest Off**: The time of day by which the Heater must be off. Every remote turn-on sets the Heater Timer to run out no later than Latest Off, and the controller also switches the Heater off at Latest Off itself.
 

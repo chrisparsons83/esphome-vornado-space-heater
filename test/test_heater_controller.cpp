@@ -964,10 +964,46 @@ TEST_CASE("A Heater Timer set too short is cancelled and set again") {
   rig.settle();
   CHECK(rig.heater.on());
   CHECK(rig.heater.timer(rig.now) == 10);
-  // Set, cancel, set
-  CHECK(rig.heater.presses(Button::TIMER) == 3);
+  // Set, two to cancel, set
+  CHECK(rig.heater.presses(Button::TIMER) == 4);
   CHECK(rig.heater.set_temperature() == 68);
   CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A lost Timer press during a cancel is retried") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::UP);
+  rig.command(set_hvac(HvacMode::HEAT));
+  while (rig.heater.presses(Button::TIMER) < 1)
+    rig.run(100);
+  SUBCASE("The first cancel press is lost") { rig.heater.drop_next(Button::TIMER); }
+  SUBCASE("The second cancel press is lost") {
+    while (rig.heater.presses(Button::TIMER) < 2)
+      rig.run(100);
+    rig.heater.drop_next(Button::TIMER);
+  }
+  SUBCASE("Both cancel presses are lost") { rig.heater.drop_next(Button::TIMER, 2); }
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.timer(rig.now) == 10);
+  // Set, a cancel that failed, a cancel that worked, set
+  CHECK(rig.heater.presses(Button::TIMER) == 6);
+  CHECK(rig.heater.set_temperature() == 68);
+  CHECK(rig.problems.empty());
+}
+
+TEST_CASE("A Set Temperature change made at the Heater during a cancel is kept") {
+  Rig rig = off_rig();
+  rig.heater.drop_next(Button::UP);
+  rig.command(set_hvac(HvacMode::HEAT));
+  // Wait for the two Timer presses that cancel the too-short Heater Timer
+  while (rig.heater.presses(Button::TIMER) < 3)
+    rig.run(100);
+  rig.heater.press_at_heater(Button::UP, rig.now);
+  rig.settle();
+  CHECK(rig.heater.on());
+  CHECK(rig.heater.timer(rig.now) == 10);
+  CHECK(rig.heater.set_temperature() == 69);
 }
 
 TEST_CASE("A turn-off while the Heater Timer is being set is sent at once") {
@@ -1315,6 +1351,7 @@ TEST_CASE("A Heater Timer isn't topped up once it has been set") {
   REQUIRE(rig.heater.timer(rig.now) == 10);
   // Cancelled by a person later on
   rig.heater.press_at_heater(Button::TIMER, rig.now);
+  rig.heater.press_at_heater(Button::TIMER, rig.now + 300);
   rig.settle();
   CHECK_FALSE(rig.heater.timer(rig.now).has_value());
 }

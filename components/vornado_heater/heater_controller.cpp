@@ -295,7 +295,7 @@ bool HeaterController::explains_(const DisplayReading &reading) {
     const bool temperature_held =
         !reading.set_temperature || !before.set_temperature ||
         (*reading.set_temperature >= *before.set_temperature &&
-         *reading.set_temperature <= *before.set_temperature + step.sent - 1);
+         *reading.set_temperature <= *before.set_temperature + step.up_presses_sent());
     return temperature_held && reading.mode == before.mode;
   }
   if (step.button == Button::MODE) {
@@ -490,8 +490,10 @@ std::optional<Button> HeaterController::start_timer_step_(uint32_t now_ms) {
     return {};
   }
   this->restore_temperature_ = shown.set_temperature;
-  // A Timer press cancels one that's running. It's set on the next step.
-  return this->start_(Button::TIMER, running > 0 ? 1 : 1 + hours, now_ms);
+  // A running Heater Timer is cancelled by two Timer presses, then set from
+  // blank on the next step.
+  const bool cancels = running > 0;
+  return this->start_(Button::TIMER, cancels ? 2 : 1 + hours, now_ms, cancels);
 }
 
 std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
@@ -584,8 +586,9 @@ std::optional<Button> HeaterController::start_temperature_step_(int set_temperat
   return this->start_(difference > 0 ? Button::UP : Button::DOWN, std::min(std::abs(difference), MAX_BURST), now_ms);
 }
 
-std::optional<Button> HeaterController::start_(Button button, int presses, uint32_t now_ms) {
+std::optional<Button> HeaterController::start_(Button button, int presses, uint32_t now_ms, bool cancels) {
   this->step_ = Step{button, *this->reading_, presses};
+  this->step_->cancels = cancels;
   if (button == Button::POWER)
     this->power_press_ = PowerPress{!this->reading_->lit, now_ms, this->step_->confirm_ms()};
   return this->press_(now_ms);
@@ -598,7 +601,11 @@ std::optional<Button> HeaterController::press_(uint32_t now_ms) {
   step.sent++;
   step.unsent--;
   step.last_press_ms = now_ms;
-  return step.button == Button::TIMER && step.sent > 1 ? Button::UP : step.button;
+  if (step.button != Button::TIMER)
+    return step.button;
+  if (step.cancels)
+    return Button::TIMER;
+  return step.sent > 1 ? Button::UP : Button::TIMER;
 }
 
 // Past the time a press should have shown up, with no reading at all since

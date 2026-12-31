@@ -56,14 +56,24 @@ class SimulatedHeater {
     if (button == Button::MODE) {
       mode_ = next(mode_);
     } else if (button == Button::TIMER) {
-      if (running_) {
-        running_.reset();
+      if (setting_) {
+        if (setting_->opened_on_running) {
+          setting_.reset();
+          running_.reset();
+        } else {
+          setting_->hours = (setting_->hours + 1) % 13;
+          setting_->ms = now_ms;
+        }
+      } else if (running_) {
+        setting_ = Timer{hours_left_(now_ms), now_ms, true};
       } else {
-        // While it's being set, Timer steps it too
-        setting_ = setting_ ? Timer{std::min(setting_->hours + 1, 12), now_ms} : Timer{0, now_ms};
+        setting_ = Timer{0, now_ms};
       }
     } else if (setting_) {
-      setting_ = Timer{std::clamp(setting_->hours + (button == Button::UP ? 1 : -1), 0, 12), now_ms};
+      const int step = button == Button::UP ? 1 : -1;
+      setting_->hours = (setting_->hours + step + 13) % 13;
+      setting_->ms = now_ms;
+      setting_->adjusted = true;
     } else if (mode_ != Mode::FAN_ONLY) {
       set_temperature_ = std::clamp(set_temperature_ + (button == Button::UP ? 1 : -1), 60, 90);
     }
@@ -72,9 +82,15 @@ class SimulatedHeater {
   // Does what the Heater does by itself as time passes
   void advance(uint32_t now_ms) {
     if (setting_ && now_ms - setting_->ms >= TIMER_LOCK_MS) {
-      if (setting_->hours > 0)
-        running_ = Timer{setting_->hours, setting_->ms + TIMER_LOCK_MS};
+      const Timer locked = *setting_;
       setting_.reset();
+      if (locked.hours == 0) {
+        running_.reset();
+      } else if (!(locked.opened_on_running && !locked.adjusted && running_)) {
+        // Assumed: opening a running Heater Timer and leaving it alone carries
+        // on its countdown unchanged. Changing its hours starts a new one.
+        running_ = Timer{locked.hours, locked.ms + TIMER_LOCK_MS};
+      }
     }
     if (running_ && now_ms - running_->ms >= running_->hours * HOUR_MS) {
       on_ = false;
@@ -87,8 +103,7 @@ class SimulatedHeater {
     advance(now_ms);
     if (!running_)
       return {};
-    const uint32_t left = running_->hours * HOUR_MS - (now_ms - running_->ms);
-    return static_cast<int>((left + HOUR_MS - 1) / HOUR_MS);
+    return hours_left_(now_ms);
   }
 
   // The next `count` presses of this button from the device never arrive
@@ -132,7 +147,16 @@ class SimulatedHeater {
   struct Timer {
     int hours;
     uint32_t ms;
+    // A setting opened on a running timer: Timer cancels it instead of adding
+    bool opened_on_running{false};
+    // A setting whose hours + or − changed
+    bool adjusted{false};
   };
+
+  int hours_left_(uint32_t now_ms) const {
+    const uint32_t left = running_->hours * HOUR_MS - (now_ms - running_->ms);
+    return static_cast<int>((left + HOUR_MS - 1) / HOUR_MS);
+  }
 
   // The Countdown starts, and the Heater Timer is forgotten
   void turn_off(uint32_t now_ms) {

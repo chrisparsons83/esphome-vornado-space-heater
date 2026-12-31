@@ -136,6 +136,8 @@ class HeaterController {
     bool blanked{false};
     // Puts back a Set Temperature that setting the Heater Timer moved
     bool restores{false};
+    // A TIMER step that cancels a running Heater Timer: two Timer presses
+    bool cancels{false};
 
     // Part of setting the Heater Timer, rather than of a command
     bool for_timer() const { return this->button == Button::TIMER || this->restores; }
@@ -143,8 +145,13 @@ class HeaterController {
     // +1 for a + press, -1 for a −
     int direction() const { return this->button == Button::UP ? 1 : -1; }
 
-    // Of a TIMER step: a Timer press, then + once for each of these
-    int hours() const { return this->sent + this->unsent - 1; }
+    // Of a TIMER step that sets the Heater Timer: a Timer press, then + once
+    // for each of these. A cancel has none: it's judged by the timer having gone.
+    int hours() const { return this->cancels ? 0 : this->sent + this->unsent - 1; }
+
+    // + presses the step can have sent, which raise the Set Temperature if the
+    // Timer press was lost. A cancel sends only Timer presses.
+    int up_presses_sent() const { return this->cancels || this->sent <= 1 ? 0 : this->sent - 1; }
 
     uint32_t confirm_ms() const {
       if (this->button == Button::TIMER)
@@ -215,7 +222,7 @@ class HeaterController {
   std::optional<Button> judge_timer_step_(uint32_t now_ms);
   std::optional<Button> start_command_step_(uint32_t now_ms);
   std::optional<Button> start_temperature_step_(int set_temperature, uint32_t now_ms);
-  std::optional<Button> start_(Button button, int presses, uint32_t now_ms);
+  std::optional<Button> start_(Button button, int presses, uint32_t now_ms, bool cancels = false);
   void abandon_if_not_read_(uint32_t pressed_ms, uint32_t confirm_ms, uint32_t now_ms);
   void abandon_(const char *reason);
   const char *command_name_() const;
