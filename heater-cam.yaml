@@ -429,8 +429,12 @@ button:
       - remote_transmitter.transmit_pronto:
           data: "0000 006D 0030 0000 0033 000E 0033 000E 0012 002E 0033 000E 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0013 002E 0013 0134 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0033 000E 0012 002F 0033 000E 0033 000E 0012 002F 0012 002E 0013 0134 0033 000B 0036 000E 0012 002E 0033 000E 0033 000E 0032 0010 0011 0030 0032 000F 0031 0010 0011 002E 0013 002E 0013 0134 0033 000F 0032 000F 0011 002E 0033 000E 0033 000E 0033 000E 0013 002E 0033 000E 0033 000E 0012 002E 0012 002E 0012 0181"
 
-  # Timer - starts setting the Heater Timer (1 to 12 hours with + / −, locks in
-  # 5 s after the last press). Pressing it again while running cancels it.
+  # Timer - with no Heater Timer, starts setting it at a flashing 0: each
+  # further press adds an hour (12 wraps to 0), + / − adjust and wrap (0 − is
+  # 12, 12 + is 0), and it locks in 5-6 s after the last press (at 0 there is
+  # then no timer). While one runs, one press opens it for changing with the
+  # current hours flashing (+ / − change them from there); left alone it stays
+  # as it was, and a second press cancels it, even after + / −.
   - platform: template
     id: ir_timer
     name: "Timer"

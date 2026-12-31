@@ -295,7 +295,7 @@ bool HeaterController::explains_(const DisplayReading &reading) {
     const bool temperature_held =
         !reading.set_temperature || !before.set_temperature ||
         (*reading.set_temperature >= *before.set_temperature &&
-         *reading.set_temperature <= *before.set_temperature + step.sent - 1);
+         *reading.set_temperature <= *before.set_temperature + step.up_presses_sent());
     return temperature_held && reading.mode == before.mode;
   }
   if (step.button == Button::MODE) {
@@ -490,8 +490,12 @@ std::optional<Button> HeaterController::start_timer_step_(uint32_t now_ms) {
     return {};
   }
   this->restore_temperature_ = shown.set_temperature;
-  // A Timer press cancels one that's running. It's set on the next step.
-  return this->start_(Button::TIMER, running > 0 ? 1 : 1 + hours, now_ms);
+  // A running Heater Timer is cancelled first, by two Timer presses. The next
+  // step then sets it.
+  const bool cancels = running > 0;
+  const auto button = this->start_(Button::TIMER, cancels ? 2 : 1 + hours, now_ms);
+  this->step_->cancels = cancels;
+  return button;
 }
 
 std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
@@ -510,7 +514,7 @@ std::optional<Button> HeaterController::judge_timer_step_(uint32_t now_ms) {
     // Given up if the presses do nothing
     if (shown.set_temperature == step.before.set_temperature)
       this->restore_temperature_.reset();
-  } else if (step.hours() == 0) {
+  } else if (step.cancels) {
     if (shown.heater_timer.value_or(0) > 0)
       due.failures++;
   } else if (shown.heater_timer == step.hours()) {
@@ -598,7 +602,11 @@ std::optional<Button> HeaterController::press_(uint32_t now_ms) {
   step.sent++;
   step.unsent--;
   step.last_press_ms = now_ms;
-  return step.button == Button::TIMER && step.sent > 1 ? Button::UP : step.button;
+  if (step.button != Button::TIMER)
+    return step.button;
+  if (step.cancels)
+    return Button::TIMER;
+  return step.sent > 1 ? Button::UP : Button::TIMER;
 }
 
 // Past the time a press should have shown up, with no reading at all since
